@@ -21,6 +21,7 @@ from app.api.admin.medical_concepts.clinical_entities import (
     router as admin_clinical_router,
 )
 from app.api.admin.medical_concepts.concepts import router as admin_concepts_router
+from app.api.admin.relationships import router as admin_relationships_router
 from app.api.admin.users import router as admin_users_router
 from app.api.routes.health import router as health_router
 
@@ -33,3 +34,4 @@ api_router.include_router(admin_audit_router)
 api_router.include_router(admin_concepts_router)
 api_router.include_router(admin_clinical_router)
 api_router.include_router(admin_catalog_router)
+api_router.include_router(admin_relationships_router)

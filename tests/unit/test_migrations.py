@@ -1,6 +1,6 @@
 """
 The Invisible Healer
-Phases 04-06 - Alembic Migration Tests
+Phases 04-12 - Alembic Migration Tests
 
 Purpose:
     Verify migration history and database schema
@@ -10,14 +10,16 @@ Tests:
     - Alembic configuration.
     - Phase 04 baseline revision.
     - Phase 06 authentication revision.
+    - Phase 08 audit revision.
+    - Phase 09 medical concepts revision.
+    - Phase 10 clinical entities.
+    - Phase 11 catalog entities.
+    - Phase 12 health issue symptom relationships.
     - Single migration head.
     - ORM metadata registration.
-    - Initial baseline upgrade.
-    - Phase 06 upgrade.
-    - Authentication table structure.
     - Database constraints and indexes.
-    - Downgrade to baseline.
-    - Full downgrade to base.
+    - Database upgrades and downgrades.
+    - PostgreSQL offline SQL compilation.
 
 All database writes use temporary SQLite.
 
@@ -129,7 +131,7 @@ def test_admin_auth_revision_exists(migration_config: Config) -> None:
 
 def test_migration_history_has_single_head(migration_config: Config) -> None:
     script = ScriptDirectory.from_config(migration_config)
-    assert script.get_heads() == ["0006"]
+    assert script.get_heads() == ["0007"]
 
 
 # ============================================
@@ -138,7 +140,7 @@ def test_migration_history_has_single_head(migration_config: Config) -> None:
 
 
 def test_metadata_contains_auth_tables() -> None:
-    """Verify ORM metadata for Phases 01-10."""
+    """Verify ORM metadata for Phases 01-12."""
 
     assert Base.metadata is not None
     assert set(Base.metadata.tables) == AUTH_TABLES | {
@@ -150,6 +152,7 @@ def test_metadata_contains_auth_tables() -> None:
         "products",
         "remedies",
         "ingredients",
+        "disease_symptoms",
     }
 
 
@@ -175,6 +178,7 @@ def test_initial_upgrade(
         inspector = inspect(engine)
         table_names = set(inspector.get_table_names())
         assert table_names == {"alembic_version"}
+
         with engine.connect() as connection:
             version = connection.execute(
                 text("SELECT version_num FROM alembic_version")
@@ -244,6 +248,7 @@ def test_authentication_table_columns(
         attempt_columns = {
             column["name"] for column in inspector.get_columns("admin_login_attempts")
         }
+
         assert user_columns == {
             "id",
             "email",
@@ -280,9 +285,11 @@ def test_no_schema_drift(
 ) -> None:
     """
     Check the structural contract on SQLite.
+
     SQLite cannot reproduce PostgreSQL-native
     UUID type and server-default comparisons
     exactly, so compare table and column names.
+
     Strict database-specific drift checking must
     additionally run against PostgreSQL.
     """
@@ -325,7 +332,11 @@ def test_authentication_constraints(
 
     try:
         inspector = inspect(engine)
-        foreign_keys = inspector.get_foreign_keys("admin_sessions")
+        foreign_keys = (
+            inspector.get_fore_keys("admin_sessions")
+            if False
+            else (inspector.get_foreign_keys("admin_sessions"))
+        )
         assert any(
             fk["referred_table"] == "admin_users"
             and fk["constrained_columns"] == ["user_id"]
@@ -357,9 +368,9 @@ def test_phase06_downgrade_to_baseline(
     migration_config: Config, isolated_migration_database: str
 ) -> None:
     """
-    Downgrade 0002 -> 0001.
-    Authentication tables must be removed,
-    while the baseline revision remains.
+    Downgrade current head -> 0001.
+    Authentication and subsequent phase tables
+    must be removed, while the baseline remains.
     """
 
     command.upgrade(migration_config, "head")
@@ -369,6 +380,7 @@ def test_phase06_downgrade_to_baseline(
     try:
         inspector = inspect(engine)
         assert set(inspector.get_table_names()) == {"alembic_version"}
+
         with engine.connect() as connection:
             version = connection.execute(
                 text("SELECT version_num FROM alembic_version")
@@ -416,11 +428,33 @@ def test_initial_downgrade(
         engine.dispose()
 
 
+# ============================================
+# TEST 13 - PHASE 08 AUDIT REVISION
+# ============================================
+
+
 def test_audit_revision_exists(migration_config: Config) -> None:
     script = ScriptDirectory.from_config(migration_config)
     revision = script.get_revision("0003")
     assert revision is not None
     assert revision.down_revision == "0002"
+
+
+# ============================================
+# TEST 14 - PHASE 09 REVISION
+# ============================================
+
+
+def test_phase09_revision_exists(migration_config: Config) -> None:
+    script = ScriptDirectory.from_config(migration_config)
+    revision = script.get_revision("0004")
+    assert revision is not None
+    assert revision.down_revision == "0003"
+
+
+# ============================================
+# TEST 15 - PHASE 10 REVISION
+# ============================================
 
 
 def test_phase10_revision_exists(
@@ -430,6 +464,11 @@ def test_phase10_revision_exists(
     revision = script.get_revision("0005")
     assert revision is not None
     assert revision.down_revision == "0004"
+
+
+# ============================================
+# TEST 16 - PHASE 10 UPGRADE
+# ============================================
 
 
 def test_phase10_upgrade(
@@ -474,6 +513,11 @@ def test_phase10_upgrade(
         engine.dispose()
 
 
+# ============================================
+# TEST 17 - PHASE 10 DOWNGRADE
+# ============================================
+
+
 def test_phase10_downgrade(
     migration_config: Config, isolated_migration_database: str
 ) -> None:
@@ -483,6 +527,7 @@ def test_phase10_downgrade(
 
     try:
         tables = set(inspect(engine).get_table_names())
+
         assert "health_issues" not in tables
         assert "symptoms" not in tables
         assert "medical_concepts" in tables
@@ -493,10 +538,20 @@ def test_phase10_downgrade(
         engine.dispose()
 
 
+# ============================================
+# TEST 18 - PHASE 11 REVISION
+# ============================================
+
+
 def test_phase11_revision_exists(migration_config: Config) -> None:
     revision = ScriptDirectory.from_config(migration_config).get_revision("0006")
     assert revision is not None
     assert revision.down_revision == "0005"
+
+
+# ============================================
+# TEST 19 - PHASE 11 UPGRADE AND DOWNGRADE
+# ============================================
 
 
 def test_phase11_upgrade_and_downgrade(
@@ -504,8 +559,10 @@ def test_phase11_upgrade_and_downgrade(
 ) -> None:
     command.upgrade(migration_config, "head")
     engine = create_engine(isolated_migration_database)
+
     try:
         inspector = inspect(engine)
+
         for table in ("products", "remedies", "ingredients"):
             assert table in inspector.get_table_names()
             assert {
@@ -515,35 +572,50 @@ def test_phase11_upgrade_and_downgrade(
                 "source_reference",
                 "evidence_notes",
             } <= {c["name"] for c in inspector.get_columns(table)}
+
             assert any(
                 index["column_names"] == ["status"]
                 for index in inspector.get_indexes(table)
             )
+
             assert any(
                 fk["referred_table"] == "medical_concepts"
                 and fk["constrained_columns"] == ["concept_id"]
                 for fk in inspector.get_foreign_keys(table)
             )
+
             checks = {
                 constraint["name"]
                 for constraint in inspector.get_check_constraints(table)
             }
+
             assert f"ck_{table}_catalog_status" in checks
             assert f"ck_{table}_catalog_version" in checks
+
         checks = {
             constraint["name"]
             for constraint in inspector.get_check_constraints("ingredients")
         }
+
         assert {
             "ck_ingredients_reference_amount_positive",
             "ck_ingredients_reference_amount_complete",
         } <= checks
+
         command.downgrade(migration_config, "0005")
-        assert not {"products", "remedies", "ingredients"} & set(
-            inspect(engine).get_table_names()
-        )
+
+        remaining_tables = set(inspect(engine).get_table_names())
+
+        assert not {"products", "remedies", "ingredients"} & remaining_tables
+        assert "disease_symptoms" not in remaining_tables
+
     finally:
         engine.dispose()
+
+
+# ============================================
+# TEST 20 - PHASE 11 POSTGRESQL SQL
+# ============================================
 
 
 def test_phase11_postgresql_sql_compiles_offline(
@@ -551,15 +623,287 @@ def test_phase11_postgresql_sql_compiles_offline(
 ) -> None:
     output = StringIO()
     migration_config.output_buffer = output
+
     settings = SimpleNamespace(
         DATABASE_URL="postgresql+psycopg://test:test@localhost/test",
         DB_CONNECT_TIMEOUT=5,
     )
     monkeypatch.setattr("app.core.config.get_settings", lambda: settings)
+
     command.upgrade(migration_config, "0005:0006", sql=True)
+
     sql = output.getvalue()
+
     assert "CREATE TABLE products" in sql
     assert "CREATE TABLE remedies" in sql
     assert "CREATE TABLE ingredients" in sql
     assert "NUMERIC(18, 6)" in sql
     assert "ck_ingredients_reference_amount_complete" in sql
+
+
+# ============================================
+# TEST 21 - PHASE 12 REVISION
+# ============================================
+
+
+def test_phase12_revision_exists(migration_config: Config) -> None:
+    revision = ScriptDirectory.from_config(migration_config).get_revision("0007")
+    assert revision is not None
+    assert revision.down_revision == "0006"
+
+
+# ============================================
+# TEST 22 - PHASE 12 UPGRADE AND DOWNGRADE
+# ============================================
+
+
+def test_phase12_upgrade_and_downgrade(
+    migration_config: Config, isolated_migration_database: str
+) -> None:
+    """
+    Verify health issue symptom relationship schema,
+    foreign keys, constraints, indexes and downgrade.
+    """
+
+    command.upgrade(migration_config, "0006")
+    engine = create_engine(isolated_migration_database)
+
+    try:
+        previous_tables = set(inspect(engine).get_table_names())
+        assert "disease_symptoms" not in previous_tables
+
+        command.upgrade(migration_config, "0007")
+
+        inspector = inspect(engine)
+        tables = set(inspector.get_table_names())
+
+        assert tables == previous_tables | {"disease_symptoms"}
+
+        # Verify relationship table columns.
+
+        columns = {
+            column["name"] for column in inspector.get_columns("disease_symptoms")
+        }
+
+        assert columns == {
+            "id",
+            "health_issue_id",
+            "symptom_id",
+            "relationship_type",
+            "direction",
+            "strength",
+            "qualifier",
+            "applicability",
+            "limitations",
+            "source_reference",
+            "evidence_notes",
+            "status",
+            "version",
+            "created_by",
+            "updated_by",
+            "reviewed_by",
+            "review_notes",
+            "created_at",
+            "updated_at",
+            "reviewed_at",
+            "retired_at",
+        }
+
+        # Verify required and optional columns.
+
+        column_details = {
+            column["name"]: column
+            for column in inspector.get_columns("disease_symptoms")
+        }
+
+        required_columns = {
+            "id",
+            "health_issue_id",
+            "symptom_id",
+            "relationship_type",
+            "direction",
+            "applicability",
+            "source_reference",
+            "status",
+            "version",
+            "created_by",
+            "updated_by",
+            "created_at",
+            "updated_at",
+        }
+
+        optional_columns = {
+            "strength",
+            "qualifier",
+            "limitations",
+            "evidence_notes",
+            "reviewed_by",
+            "review_notes",
+            "reviewed_at",
+            "retired_at",
+        }
+
+        for column_name in required_columns:
+            assert column_details[column_name]["nullable"] is False
+
+        for column_name in optional_columns:
+            assert column_details[column_name]["nullable"] is True
+
+        # Verify primary key.
+
+        primary_key = inspector.get_pk_constraint("disease_symptoms")
+        assert primary_key["constrained_columns"] == ["id"]
+
+        # Verify foreign keys.
+
+        foreign_keys = inspector.get_foreign_keys("disease_symptoms")
+
+        assert any(
+            fk["referred_table"] == "health_issues"
+            and fk["constrained_columns"] == ["health_issue_id"]
+            and fk["referred_columns"] == ["concept_id"]
+            for fk in foreign_keys
+        )
+
+        assert any(
+            fk["referred_table"] == "symptoms"
+            and fk["constrained_columns"] == ["symptom_id"]
+            and fk["referred_columns"] == ["concept_id"]
+            for fk in foreign_keys
+        )
+
+        # Verify duplicate prevention.
+
+        unique_constraints = inspector.get_unique_constraints("disease_symptoms")
+
+        assert any(
+            constraint["name"] == "uq_disease_symptoms_pair_type"
+            and set(constraint["column_names"])
+            == {"health_issue_id", "symptom_id", "relationship_type"}
+            for constraint in unique_constraints
+        )
+
+        # Verify relationship check constraints.
+
+        checks = {
+            constraint["name"]
+            for constraint in inspector.get_check_constraints("disease_symptoms")
+        }
+
+        assert {
+            "ck_disease_symptoms_relationship_type",
+            "ck_disease_symptoms_relationship_direction",
+            "ck_disease_symptoms_relationship_strength",
+            "ck_disease_symptoms_relationship_status",
+            "ck_disease_symptoms_relationship_version",
+            "ck_disease_symptoms_relationship_context",
+            "ck_disease_symptoms_relationship_source",
+            "ck_disease_symptoms_relationship_approval",
+        } <= checks
+
+        # Verify relationship indexes.
+
+        indexes = {
+            index["name"]: index["column_names"]
+            for index in inspector.get_indexes("disease_symptoms")
+        }
+
+        assert indexes["ix_disease_symptoms_health_issue_status"] == [
+            "health_issue_id",
+            "status",
+        ]
+        assert indexes["ix_disease_symptoms_symptom_status"] == [
+            "symptom_id",
+            "status",
+        ]
+        assert indexes["ix_disease_symptoms_status"] == ["status"]
+
+        # Verify current migration revision.
+
+        with engine.connect() as connection:
+            version = connection.execute(
+                text("SELECT version_num FROM alembic_version")
+            ).scalar_one()
+
+        assert version == "0007"
+
+        # Downgrade Phase 12 -> Phase 11.
+
+        command.downgrade(migration_config, "0006")
+
+        remaining_tables = set(inspect(engine).get_table_names())
+
+        assert "disease_symptoms" not in remaining_tables
+        assert remaining_tables == previous_tables
+
+        assert {
+            "medical_concepts",
+            "concept_aliases",
+            "health_issues",
+            "symptoms",
+            "products",
+            "remedies",
+            "ingredients",
+            "audit_events",
+        } <= remaining_tables
+
+        with engine.connect() as connection:
+            version = connection.execute(
+                text("SELECT version_num FROM alembic_version")
+            ).scalar_one()
+
+        assert version == "0006"
+
+        # Verify Phase 12 can be upgraded again.
+
+        command.upgrade(migration_config, "0007")
+        assert "disease_symptoms" in inspect(engine).get_table_names()
+
+    finally:
+        engine.dispose()
+
+
+# ============================================
+# TEST 23 - PHASE 12 POSTGRESQL SQL
+# ============================================
+
+
+def test_phase12_postgresql_sql_compiles_offline(
+    migration_config: Config, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """
+    Compile Phase 12 PostgreSQL migration SQL
+    without connecting to a live database.
+    """
+
+    output = StringIO()
+    migration_config.output_buffer = output
+
+    settings = SimpleNamespace(
+        DATABASE_URL="postgresql+psycopg://test:test@localhost/test",
+        DB_CONNECT_TIMEOUT=5,
+    )
+    monkeypatch.setattr("app.core.config.get_settings", lambda: settings)
+
+    command.upgrade(migration_config, "0006:0007", sql=True)
+
+    sql = output.getvalue()
+
+    assert "CREATE TABLE disease_symptoms" in sql
+    assert "REFERENCES health_issues" in sql
+    assert "REFERENCES symptoms" in sql
+    assert "ON DELETE RESTRICT" in sql
+
+    assert "uq_disease_symptoms_pair_type" in sql
+    assert "ck_disease_symptoms_relationship_type" in sql
+    assert "ck_disease_symptoms_relationship_direction" in sql
+    assert "ck_disease_symptoms_relationship_strength" in sql
+    assert "ck_disease_symptoms_relationship_status" in sql
+    assert "ck_disease_symptoms_relationship_version" in sql
+    assert "ck_disease_symptoms_relationship_context" in sql
+    assert "ck_disease_symptoms_relationship_source" in sql
+    assert "ck_disease_symptoms_relationship_approval" in sql
+
+    assert "ix_disease_symptoms_health_issue_status" in sql
+    assert "ix_disease_symptoms_symptom_status" in sql
+    assert "ix_disease_symptoms_status" in sql

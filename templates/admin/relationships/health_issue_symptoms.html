@@ -1,0 +1,574 @@
+{% extends "admin/base.html" %}
+
+{% block content %}
+
+<section
+    id="relationship-manager"
+    class="catalog-manager"
+    data-api="/api/admin/relationships/health-issue-symptoms"
+    data-csrf-token="{{ csrf_token }}"
+>
+
+    <header class="catalog-header">
+        <div>
+            <h1>Health Issue Symptoms</h1>
+
+            <p>
+                Manage evidence-backed associations between
+                existing health issues and symptoms.
+            </p>
+        </div>
+
+        <span>Phase 12</span>
+    </header>
+
+    <div class="catalog-notice">
+        A symptom association is not a confirmed diagnosis.
+        Clinical context and doctor review are required.
+    </div>
+
+    <noscript>
+        JavaScript is required to manage relationships.
+    </noscript>
+
+    <p
+        id="relationship-feedback"
+        role="status"
+        aria-live="polite"
+        hidden
+    ></p>
+
+    <!-- CREATE AND EDIT FORM -->
+
+    <section class="catalog-panel">
+
+        <h2 id="relationship-form-title">
+            Create Draft Relationship
+        </h2>
+
+        <form id="relationship-form">
+
+            <input
+                type="hidden"
+                name="csrf_token"
+                value="{{ csrf_token }}"
+            >
+
+            <input
+                type="hidden"
+                name="relationship_id"
+            >
+
+            <input
+                type="hidden"
+                name="version"
+            >
+
+            <div class="catalog-grid">
+
+                <div id="health-issue-selector">
+
+                    <label class="clinical-field">
+                        Health Issue
+
+                        <input
+                            type="search"
+                            id="health-issue-search"
+                            maxlength="200"
+                            placeholder="Search health issues"
+                            autocomplete="off"
+                        >
+                    </label>
+
+                    <label class="clinical-field">
+                        Select Health Issue
+
+                        <select
+                            id="health-issue-options"
+                            name="health_issue_id"
+                            required
+                        >
+                            <option value="">
+                                Search for a health issue
+                            </option>
+                        </select>
+                    </label>
+
+                </div>
+
+                <div id="symptom-selector">
+
+                    <label class="clinical-field">
+                        Symptom
+
+                        <input
+                            type="search"
+                            id="symptom-search"
+                            maxlength="200"
+                            placeholder="Search symptoms"
+                            autocomplete="off"
+                        >
+                    </label>
+
+                    <label class="clinical-field">
+                        Select Symptom
+
+                        <select
+                            id="symptom-options"
+                            name="symptom_id"
+                            required
+                        >
+                            <option value="">
+                                Search for a symptom
+                            </option>
+                        </select>
+                    </label>
+
+                </div>
+
+                <label class="clinical-field">
+                    Relationship Type
+
+                    <select
+                        name="relationship_type"
+                        required
+                    >
+                        <option value="associated">
+                            Associated
+                        </option>
+
+                        <option value="characteristic">
+                            Characteristic
+                        </option>
+
+                        <option value="possible">
+                            Possible
+                        </option>
+
+                        <option value="atypical">
+                            Atypical
+                        </option>
+                    </select>
+                </label>
+
+                <label class="clinical-field">
+                    Association Strength
+
+                    <select name="strength">
+                        <option value="">
+                            Not specified
+                        </option>
+
+                        <option value="weak">
+                            Weak
+                        </option>
+
+                        <option value="moderate">
+                            Moderate
+                        </option>
+
+                        <option value="strong">
+                            Strong
+                        </option>
+                    </select>
+                </label>
+
+                <label class="clinical-field">
+                    Qualifier
+
+                    <input
+                        type="text"
+                        name="qualifier"
+                        maxlength="250"
+                        placeholder="Optional association qualifier"
+                    >
+                </label>
+
+            </div>
+
+            <label class="clinical-field">
+                Clinical Applicability
+
+                <textarea
+                    name="applicability"
+                    rows="4"
+                    maxlength="4000"
+                    required
+                    placeholder="Describe when this association applies."
+                ></textarea>
+            </label>
+
+            <label class="clinical-field">
+                Limitations
+
+                <textarea
+                    name="limitations"
+                    rows="3"
+                    maxlength="4000"
+                    placeholder="Known limitations or exceptions"
+                ></textarea>
+            </label>
+
+            <label class="clinical-field">
+                Evidence Source Reference
+
+                <textarea
+                    name="source_reference"
+                    rows="3"
+                    maxlength="4000"
+                    required
+                    placeholder="Author, source, edition, page or DOI"
+                ></textarea>
+            </label>
+
+            <label class="clinical-field">
+                Evidence Notes
+
+                <textarea
+                    name="evidence_notes"
+                    rows="4"
+                    maxlength="10000"
+                ></textarea>
+            </label>
+
+            <button
+                id="relationship-save"
+                type="submit"
+                class="catalog-button catalog-primary"
+                disabled
+            >
+                Create Draft
+            </button>
+
+            <button
+                id="relationship-cancel"
+                type="button"
+                class="catalog-button"
+                hidden
+            >
+                Cancel Edit
+            </button>
+
+        </form>
+
+    </section>
+
+    <!-- FILTERS -->
+
+    <section class="catalog-panel">
+
+        <h2>
+            Relationship Records ({{ total }})
+        </h2>
+
+        <form
+            method="get"
+            action="{{ url_for('admin_health_issue_symptoms') }}"
+        >
+
+            <div class="catalog-grid">
+
+                <label class="clinical-field">
+                    Search
+
+                    <input
+                        type="search"
+                        name="q"
+                        value="{{ q }}"
+                        maxlength="200"
+                        placeholder="Health issue or symptom"
+                    >
+                </label>
+
+                <label class="clinical-field">
+                    Status
+
+                    <select name="status">
+
+                        <option value="">
+                            All statuses
+                        </option>
+
+                        {% for status in [
+                            'draft',
+                            'in_review',
+                            'approved',
+                            'retired'
+                        ] %}
+
+                        <option
+                            value="{{ status }}"
+                            {% if selected_status == status %}
+                                selected
+                            {% endif %}
+                        >
+                            {{ status | replace('_', ' ') | title }}
+                        </option>
+
+                        {% endfor %}
+
+                    </select>
+                </label>
+
+            </div>
+
+            <button
+                type="submit"
+                class="catalog-button catalog-primary"
+            >
+                Apply Filters
+            </button>
+
+            <a
+                href="{{ url_for('admin_health_issue_symptoms') }}"
+                class="catalog-button"
+            >
+                Reset
+            </a>
+
+        </form>
+
+    </section>
+
+    <!-- RELATIONSHIP RECORDS -->
+
+    <section class="catalog-panel">
+
+        {% if relationships %}
+
+            {% for item in relationships %}
+
+            <article class="catalog-panel">
+
+                <h3>
+                    {{ item.health_issue_name }}
+                    &rarr;
+                    {{ item.symptom_name }}
+                </h3>
+
+                <p>
+                    <strong>Type:</strong>
+                    {{ item.relationship_type | title }}
+
+                    &nbsp; | &nbsp;
+
+                    <strong>Status:</strong>
+                    {{ item.status | replace('_', ' ') | title }}
+
+                    &nbsp; | &nbsp;
+
+                    <strong>Version:</strong>
+                    {{ item.version }}
+                </p>
+
+                <p>
+                    <strong>Strength:</strong>
+                    {{ item.strength or 'Not specified' }}
+                </p>
+
+                {% if item.qualifier %}
+
+                <p>
+                    <strong>Qualifier:</strong>
+                    {{ item.qualifier }}
+                </p>
+
+                {% endif %}
+
+                <details>
+
+                    <summary>
+                        Clinical context and evidence
+                    </summary>
+
+                    <p>
+                        <strong>Applicability:</strong>
+                        {{ item.applicability }}
+                    </p>
+
+                    <p>
+                        <strong>Limitations:</strong>
+                        {{ item.limitations or 'Not recorded' }}
+                    </p>
+
+                    <p>
+                        <strong>Source:</strong>
+                        {{ item.source_reference }}
+                    </p>
+
+                    <p>
+                        <strong>Evidence Notes:</strong>
+                        {{ item.evidence_notes or 'Not recorded' }}
+                    </p>
+
+                    <p>
+                        <strong>Reviewer ID:</strong>
+                        {{ item.reviewed_by or 'Not reviewed' }}
+                    </p>
+
+                    <p>
+                        <strong>Review Notes:</strong>
+                        {{ item.review_notes or 'Not recorded' }}
+                    </p>
+
+                </details>
+
+                <div class="catalog-grid">
+
+                    {% if item.status == 'draft' %}
+
+                    <button
+                        type="button"
+                        class="catalog-button"
+                        data-action="edit"
+                        data-id="{{ item.id }}"
+                        data-version="{{ item.version }}"
+                    >
+                        Edit
+                    </button>
+
+                    <button
+                        type="button"
+                        class="catalog-button catalog-primary"
+                        data-action="submit"
+                        data-id="{{ item.id }}"
+                        data-version="{{ item.version }}"
+                    >
+                        Submit for Review
+                    </button>
+
+                    {% elif item.status == 'in_review' %}
+
+                    <button
+                        type="button"
+                        class="catalog-button catalog-primary"
+                        data-action="approve"
+                        data-id="{{ item.id }}"
+                        data-version="{{ item.version }}"
+                    >
+                        Approve
+                    </button>
+
+                    <button
+                        type="button"
+                        class="catalog-button"
+                        data-action="reject"
+                        data-id="{{ item.id }}"
+                        data-version="{{ item.version }}"
+                    >
+                        Reject
+                    </button>
+
+                    {% endif %}
+
+                    {% if item.status != 'retired' %}
+
+                    <button
+                        type="button"
+                        class="catalog-button"
+                        data-action="retire"
+                        data-id="{{ item.id }}"
+                        data-version="{{ item.version }}"
+                    >
+                        Retire
+                    </button>
+
+                    {% endif %}
+
+                </div>
+
+            </article>
+
+            {% endfor %}
+
+        {% else %}
+
+            <p>
+                No health issue symptom relationships found.
+            </p>
+
+        {% endif %}
+
+        <!-- PAGINATION -->
+
+        <nav aria-label="Relationship pagination">
+
+            {% if page > 1 %}
+
+            <a
+                class="catalog-button"
+                href="?page={{ page - 1 }}&amp;q={{ q | urlencode }}&amp;status={{ selected_status | urlencode }}"
+            >
+                Previous
+            </a>
+
+            {% endif %}
+
+            <span>
+                Page {{ page }} of {{ pages }}
+            </span>
+
+            {% if page < pages %}
+
+            <a
+                class="catalog-button"
+                href="?page={{ page + 1 }}&amp;q={{ q | urlencode }}&amp;status={{ selected_status | urlencode }}"
+            >
+                Next
+            </a>
+
+            {% endif %}
+
+        </nav>
+
+    </section>
+
+    <!-- REVIEW DIALOG -->
+
+    <dialog id="relationship-review-dialog">
+
+        <form id="relationship-review-form">
+
+            <h2 id="relationship-review-title">
+                Review Relationship
+            </h2>
+
+            <p id="relationship-review-description"></p>
+
+            <label class="clinical-field">
+                Review Notes
+
+                <textarea
+                    name="notes"
+                    rows="4"
+                    maxlength="2000"
+                ></textarea>
+            </label>
+
+            <button
+                type="submit"
+                class="catalog-button catalog-primary"
+            >
+                Confirm
+            </button>
+
+            <button
+                type="button"
+                id="relationship-review-cancel"
+                class="catalog-button"
+            >
+                Cancel
+            </button>
+
+        </form>
+
+    </dialog>
+
+</section>
+
+<script
+    src="{{ url_for('static', path='/js/health_issue_symptoms.js') }}"
+    defer
+></script>
+
+{% endblock %}

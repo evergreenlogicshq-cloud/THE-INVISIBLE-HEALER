@@ -230,21 +230,135 @@
                     <span>Symptoms</span>
                 </a>
 
-                <a href="{{ url_for('admin_products') }}" class="nav-link {% if active_page == 'products' %}active{% endif %}" {% if active_page == 'products' %}aria-current="page"{% endif %}><span aria-hidden="true">&#9635;</span><span>Products</span></a>
-                <a href="{{ url_for('admin_remedies') }}" class="nav-link {% if active_page == 'remedies' %}active{% endif %}" {% if active_page == 'remedies' %}aria-current="page"{% endif %}><span aria-hidden="true">&#9635;</span><span>Remedies</span></a>
-                <a href="{{ url_for('admin_ingredients') }}" class="nav-link {% if active_page == 'ingredients' %}active{% endif %}" {% if active_page == 'ingredients' %}aria-current="page"{% endif %}><span aria-hidden="true">&#9635;</span><span>Ingredients</span></a>
-
                 <!--
-                    PHASE 12 - RELATIONSHIPS
+                    PHASE 11 - PRODUCTS
 
-                    Reserved for future implementation.
+                    Products management is active.
+
+                    Supports:
+                    - Concept-linked product records
+                    - Product metadata
+                    - Source references and evidence notes
+                    - Draft creation and editing
+                    - Clinical review and approval
+                    - Soft retirement
+                    - Transactional audit logging
+
+                    Product existence does not establish
+                    clinical efficacy or safety.
                 -->
 
-                <span class="nav-link nav-disabled">
+                <a
+                    href="{{ url_for('admin_products') }}"
+                    class="nav-link {% if active_page == 'products' %}active{% endif %}"
+                    {% if active_page == 'products' %}
+                        aria-current="page"
+                    {% endif %}
+                >
+                    <span aria-hidden="true">&#9635;</span>
+                    <span>Products</span>
+                </a>
+
+                <!--
+                    PHASE 11 - REMEDIES
+
+                    Remedies management is active.
+
+                    Supports:
+                    - Concept-linked remedy records
+                    - Remedy metadata
+                    - Source references and evidence notes
+                    - Draft creation and editing
+                    - Clinical review and approval
+                    - Soft retirement
+                    - Transactional audit logging
+                -->
+
+                <a
+                    href="{{ url_for('admin_remedies') }}"
+                    class="nav-link {% if active_page == 'remedies' %}active{% endif %}"
+                    {% if active_page == 'remedies' %}
+                        aria-current="page"
+                    {% endif %}
+                >
+                    <span aria-hidden="true">&#9635;</span>
+                    <span>Remedies</span>
+                </a>
+
+                <!--
+                    PHASE 11 - INGREDIENTS
+
+                    Ingredients management is active.
+
+                    Supports:
+                    - Concept-linked ingredient records
+                    - Ingredient metadata
+                    - Reference amounts and units
+                    - Source references and evidence notes
+                    - Draft creation and editing
+                    - Clinical review and approval
+                    - Soft retirement
+                    - Transactional audit logging
+                -->
+
+                <a
+                    href="{{ url_for('admin_ingredients') }}"
+                    class="nav-link {% if active_page == 'ingredients' %}active{% endif %}"
+                    {% if active_page == 'ingredients' %}
+                        aria-current="page"
+                    {% endif %}
+                >
+                    <span aria-hidden="true">&#9635;</span>
+                    <span>Ingredients</span>
+                </a>
+
+                <!-- ==================================
+                     MEDICAL RELATIONSHIPS
+                     ================================== -->
+
+                <p class="nav-heading">
+                    Relationships
+                </p>
+
+                <!--
+                    PHASE 12 - HEALTH ISSUE SYMPTOMS
+
+                    Health Issue Symptom relationship
+                    management is active.
+
+                    Supports:
+                    - Many-to-many clinical associations
+                    - Existing health issue selection
+                    - Existing symptom selection
+                    - Typed relationship semantics
+                    - Optional association strength
+                    - Clinical qualifiers
+                    - Applicability and limitations
+                    - Source references and evidence notes
+                    - Duplicate relationship prevention
+                    - Draft creation and editing
+                    - Clinical review and approval
+                    - Approved relationship filtering
+                    - Soft retirement
+                    - Transactional audit logging
+
+                    A health issue symptom association
+                    does not establish a confirmed diagnosis.
+
+                    Backend authentication is enforced
+                    through DoctorAdminDependency.
+                -->
+
+                <a
+                    href="{{ url_for('admin_health_issue_symptoms') }}"
+                    class="nav-link {% if active_page == 'health-issue-symptoms' %}active{% endif %}"
+                    {% if active_page == 'health-issue-symptoms' %}
+                        aria-current="page"
+                    {% endif %}
+                >
                     <span aria-hidden="true">⌁</span>
-                    <span>Relationships</span>
-                    <small>12</small>
-                </span>
+                    <span>Health Issue Symptoms</span>
+                </a>
 
                 <!-- ==================================
                      EVIDENCE AND SAFETY
@@ -532,7 +646,13 @@
         Phase 10:
         Health Issues and Symptoms JavaScript modules.
 
-        Child templates load their own scripts
+        Phase 11:
+        Products, Remedies and Ingredients JavaScript modules.
+
+        Phase 12:
+        Health Issue Symptom Relationships JavaScript.
+
+        Child templates can load their own scripts
         using this block.
     -->
 
