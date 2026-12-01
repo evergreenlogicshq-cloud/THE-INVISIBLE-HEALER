@@ -5,9 +5,10 @@ import uuid
 from sqlalchemy import func, or_, select
 from sqlalchemy.orm import Session, aliased, selectinload
 
+from app.models.admin.medical_concepts.catalog_entities import Product
 from app.models.admin.medical_concepts.clinical_entities import HealthIssue, Symptom
 from app.models.admin.medical_concepts.concept import MedicalConcept
-from app.models.admin.relationships import HealthIssueSymptom
+from app.models.admin.relationships import HealthIssueProduct, HealthIssueSymptom
 
 
 def relationship_statement():
@@ -178,6 +179,233 @@ def list_approved_relationships(
         health_concept.canonical_name,
         symptom_concept.canonical_name,
         HealthIssueSymptom.id,
+    )
+
+    return list(db.scalars(statement).all())
+
+
+# ============================================
+# PHASE 13 - HEALTH ISSUE PRODUCT RELATIONSHIPS
+# ============================================
+
+
+def product_relationship_statement():
+    """Base ORM query with linked health issue and product metadata."""
+
+    return select(HealthIssueProduct).options(
+        selectinload(HealthIssueProduct.health_issue).selectinload(HealthIssue.concept),
+        selectinload(HealthIssueProduct.product).selectinload(Product.concept),
+    )
+
+
+def get_product_relationship(
+    db: Session,
+    relationship_id: uuid.UUID,
+    *,
+    lock: bool = False,
+) -> HealthIssueProduct | None:
+    statement = product_relationship_statement().where(
+        HealthIssueProduct.id == relationship_id
+    )
+
+    if lock:
+        statement = statement.with_for_update().execution_options(
+            populate_existing=True
+        )
+
+    return db.scalar(statement)
+
+
+def find_duplicate_product_relationship(
+    db: Session,
+    *,
+    health_issue_id: uuid.UUID,
+    product_id: uuid.UUID,
+    relationship_type: str,
+    region: str,
+    formulation: str,
+    exclude_id: uuid.UUID | None = None,
+) -> HealthIssueProduct | None:
+    statement = select(HealthIssueProduct).where(
+        HealthIssueProduct.health_issue_id == health_issue_id,
+        HealthIssueProduct.product_id == product_id,
+        HealthIssueProduct.relationship_type == relationship_type,
+        HealthIssueProduct.region == region,
+        HealthIssueProduct.formulation == formulation,
+    )
+
+    if exclude_id is not None:
+        statement = statement.where(HealthIssueProduct.id != exclude_id)
+
+    return db.scalar(statement)
+
+
+def list_product_relationships(
+    db: Session,
+    *,
+    page: int = 1,
+    page_size: int = 20,
+    query: str | None = None,
+    relationship_status: str | None = None,
+    relationship_type: str | None = None,
+    health_issue_id: uuid.UUID | None = None,
+    product_id: uuid.UUID | None = None,
+) -> tuple[list[HealthIssueProduct], int]:
+    """List administrative product relationships."""
+
+    health_concept = aliased(MedicalConcept)
+    product_concept = aliased(MedicalConcept)
+
+    statement = (
+        product_relationship_statement()
+        .join(
+            health_concept,
+            health_concept.id == HealthIssueProduct.health_issue_id,
+        )
+        .join(
+            product_concept,
+            product_concept.id == HealthIssueProduct.product_id,
+        )
+    )
+
+    if relationship_status:
+        statement = statement.where(HealthIssueProduct.status == relationship_status)
+
+    if relationship_type:
+        statement = statement.where(
+            HealthIssueProduct.relationship_type == relationship_type
+        )
+
+    if health_issue_id is not None:
+        statement = statement.where(
+            HealthIssueProduct.health_issue_id == health_issue_id
+        )
+
+    if product_id is not None:
+        statement = statement.where(HealthIssueProduct.product_id == product_id)
+
+    if query and query.strip():
+        term = query.strip()
+
+        statement = statement.where(
+            or_(
+                health_concept.canonical_name.icontains(term, autoescape=True),
+                product_concept.canonical_name.icontains(term, autoescape=True),
+            )
+        )
+
+    total = (
+        db.scalar(select(func.count()).select_from(statement.order_by(None).subquery()))
+        or 0
+    )
+
+    statement = (
+        statement.order_by(
+            health_concept.canonical_name,
+            product_concept.canonical_name,
+            HealthIssueProduct.id,
+        )
+        .offset((page - 1) * page_size)
+        .limit(page_size)
+    )
+
+    return list(db.scalars(statement).all()), total
+
+
+def approved_product_relationship_statement():
+    """Build the approved product relationship query."""
+
+    health_concept = aliased(MedicalConcept)
+    product_concept = aliased(MedicalConcept)
+
+    return (
+        product_relationship_statement()
+        .join(
+            HealthIssue,
+            HealthIssue.concept_id == HealthIssueProduct.health_issue_id,
+        )
+        .join(
+            Product,
+            Product.concept_id == HealthIssueProduct.product_id,
+        )
+        .join(
+            health_concept,
+            health_concept.id == HealthIssue.concept_id,
+        )
+        .join(
+            product_concept,
+            product_concept.id == Product.concept_id,
+        )
+        .where(
+            HealthIssueProduct.status == "approved",
+            HealthIssueProduct.reviewed_by.is_not(None),
+            HealthIssueProduct.reviewed_at.is_not(None),
+            HealthIssue.status == "approved",
+            Product.status == "approved",
+            health_concept.status == "approved",
+            product_concept.status == "approved",
+            health_concept.kind == "health_issue",
+            product_concept.kind == "product",
+        )
+        .order_by(
+            health_concept.canonical_name,
+            product_concept.canonical_name,
+            HealthIssueProduct.id,
+        )
+    )
+
+
+def list_approved_product_relationships(
+    db: Session,
+    *,
+    health_issue_id: uuid.UUID | None = None,
+    product_id: uuid.UUID | None = None,
+) -> list[HealthIssueProduct]:
+    """Retrieve approved associations, including negative constraints.
+
+    Returned records are reviewed knowledge, not recommendations.
+    """
+
+    statement = approved_product_relationship_statement()
+
+    if health_issue_id is not None:
+        statement = statement.where(
+            HealthIssueProduct.health_issue_id == health_issue_id
+        )
+
+    if product_id is not None:
+        statement = statement.where(HealthIssueProduct.product_id == product_id)
+
+    return list(db.scalars(statement).all())
+
+
+def list_product_negative_constraints(
+    db: Session,
+    *,
+    health_issue_id: uuid.UUID,
+    product_id: uuid.UUID | None = None,
+) -> list[HealthIssueProduct]:
+    """Retrieve reviewed restrictions for clinical safety checking.
+
+    Do not filter restrictions by region or formulation prematurely.
+    Unknown context must not be interpreted as a safe match.
+    """
+
+    statement = product_relationship_statement().where(
+        HealthIssueProduct.health_issue_id == health_issue_id,
+        HealthIssueProduct.status == "approved",
+        HealthIssueProduct.reviewed_by.is_not(None),
+        HealthIssueProduct.reviewed_at.is_not(None),
+        HealthIssueProduct.relationship_type.in_(("conditional", "not_recommended")),
+    )
+
+    if product_id is not None:
+        statement = statement.where(HealthIssueProduct.product_id == product_id)
+
+    statement = statement.order_by(
+        HealthIssueProduct.product_id,
+        HealthIssueProduct.relationship_type,
+        HealthIssueProduct.id,
     )
 
     return list(db.scalars(statement).all())

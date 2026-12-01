@@ -360,6 +360,15 @@
                     <span>Health Issue Symptoms</span>
                 </a>
 
+                <a
+                    href="{{ url_for('admin_health_issue_products') }}"
+                    class="nav-link {% if active_page == 'health-issue-products' %}active{% endif %}"
+                    {% if active_page == 'health-issue-products' %}aria-current="page"{% endif %}
+                >
+                    <span aria-hidden="true">⌁</span>
+                    <span>Health Issue Products</span>
+                </a>
+
                 <!-- ==================================
                      EVIDENCE AND SAFETY
                      ================================== -->

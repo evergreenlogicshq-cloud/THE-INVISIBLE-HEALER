@@ -2182,3 +2182,49 @@ a.nav-link:hover {
         padding: 16px;
     }
 }
+
+/* Phase 13 relationship management */
+#product-relationships {
+    display: grid;
+    gap: 1.25rem;
+}
+
+#product-relationships .page-header {
+    display: flex;
+    justify-content: space-between;
+    align-items: flex-start;
+    gap: 1rem;
+}
+
+#product-relationships .card {
+    padding: 1.5rem;
+    border: 1px solid #e2e8f0;
+    border-radius: 0.75rem;
+    background: #fff;
+}
+
+#product-relationships .form-group label {
+    display: block;
+    margin-bottom: 0.4rem;
+}
+
+#product-relationships input,
+#product-relationships select,
+#product-relationships textarea {
+    display: block;
+    width: 100%;
+    padding: 0.65rem;
+    margin-bottom: 0.75rem;
+    border: 1px solid #cbd5e1;
+    border-radius: 0.4rem;
+    font: inherit;
+}
+
+#product-relationships article {
+    padding: 1rem 0;
+    border-top: 1px solid #e2e8f0;
+}
+
+#product-relationships [hidden] {
+    display: none !important;
+}

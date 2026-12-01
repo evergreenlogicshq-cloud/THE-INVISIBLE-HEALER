@@ -1,0 +1,612 @@
+{% extends "admin/base.html" %}
+
+{% block content %}
+
+<section
+    id="product-relationships"
+    data-api="/api/admin/relationships/health-issue-products"
+    data-csrf="{{ csrf_token }}"
+>
+
+    <div class="page-header">
+        <div>
+            <h1>Health Issue Products</h1>
+
+            <p>
+                Create and review evidence-backed relationships
+                between health issues and products.
+            </p>
+        </div>
+
+        <span>Phase 13</span>
+    </div>
+
+    <div class="card">
+        <p>
+            <strong>Clinical Safety Notice:</strong>
+
+            A product relationship does not authorize
+            treatment or establish clinical efficacy.
+
+            Conditional and not recommended relationships
+            must include explicit limitations.
+        </p>
+    </div>
+
+    <div
+        id="relationship-message"
+        role="status"
+        aria-live="polite"
+    ></div>
+
+    <noscript>JavaScript is required to create or manage relationships.</noscript>
+
+    <!-- ============================================
+         CREATE / EDIT RELATIONSHIP
+         ============================================ -->
+
+    <div class="card">
+
+        <h2 id="form-title">
+            Create Draft Relationship
+        </h2>
+
+        <form id="relationship-form" method="post">
+
+            <input
+                type="hidden"
+                name="relationship_id"
+            >
+
+            <input
+                type="hidden"
+                name="version"
+            >
+
+            <div id="relationship-endpoints">
+
+                <div class="form-group">
+
+                    <label for="health-issue-search">
+                        Search Health Issue
+                    </label>
+
+                    <input
+                        type="search"
+                        id="health-issue-search"
+                        placeholder="Search health issues"
+                        autocomplete="off"
+                    >
+
+                    <label for="health-issue-options">
+                        Select Health Issue
+                    </label>
+
+                    <select
+                        id="health-issue-options"
+                        name="health_issue_id"
+                        required
+                    >
+                        <option value="">
+                            Search for a health issue
+                        </option>
+                    </select>
+
+                </div>
+
+                <div class="form-group">
+
+                    <label for="product-search">
+                        Search Product
+                    </label>
+
+                    <input
+                        type="search"
+                        id="product-search"
+                        placeholder="Search products"
+                        autocomplete="off"
+                    >
+
+                    <label for="product-options">
+                        Select Product
+                    </label>
+
+                    <select
+                        id="product-options"
+                        name="product_id"
+                        required
+                    >
+                        <option value="">
+                            Search for a product
+                        </option>
+                    </select>
+
+                </div>
+
+            </div>
+
+            <div class="form-group">
+
+                <label for="relationship-type">
+                    Relationship Type
+                </label>
+
+                <select
+                    id="relationship-type"
+                    name="relationship_type"
+                    required
+                >
+                    <option value="intended_use">
+                        Intended Use
+                    </option>
+
+                    <option value="conditional">
+                        Conditional
+                    </option>
+
+                    <option value="not_recommended">
+                        Not Recommended
+                    </option>
+                </select>
+
+            </div>
+
+            <div class="form-group">
+
+                <label for="intended-use">
+                    Intended Use
+                </label>
+
+                <textarea
+                    id="intended-use"
+                    name="intended_use"
+                    rows="3"
+                    maxlength="4000"
+                    required
+                ></textarea>
+
+            </div>
+
+            <div class="form-group">
+
+                <label for="region">
+                    Region / Jurisdiction
+                </label>
+
+                <input
+                    type="text"
+                    id="region"
+                    name="region"
+                    maxlength="100"
+                    placeholder="Applicable country or region"
+                    required
+                >
+
+            </div>
+
+            <div class="form-group">
+
+                <label for="formulation">
+                    Product Formulation
+                </label>
+
+                <input
+                    type="text"
+                    id="formulation"
+                    name="formulation"
+                    maxlength="250"
+                    placeholder="Exact formulation or identifier"
+                    required
+                >
+
+            </div>
+
+            <div class="form-group">
+
+                <label for="applicability">
+                    Clinical Applicability
+                </label>
+
+                <textarea
+                    id="applicability"
+                    name="applicability"
+                    rows="3"
+                    maxlength="4000"
+                    required
+                ></textarea>
+
+            </div>
+
+            <div class="form-group">
+
+                <label for="limitations">
+                    Clinical Limitations
+                </label>
+
+                <textarea
+                    id="limitations"
+                    name="limitations"
+                    rows="3"
+                    maxlength="4000"
+                    placeholder="Restrictions and conditions"
+                ></textarea>
+
+            </div>
+
+            <div class="form-group">
+
+                <label for="source-reference">
+                    Supporting Evidence / Source
+                </label>
+
+                <textarea
+                    id="source-reference"
+                    name="source_reference"
+                    rows="3"
+                    maxlength="4000"
+                    required
+                ></textarea>
+
+            </div>
+
+            <div class="form-group">
+
+                <label for="evidence-notes">
+                    Evidence Notes
+                </label>
+
+                <textarea
+                    id="evidence-notes"
+                    name="evidence_notes"
+                    rows="3"
+                    maxlength="10000"
+                ></textarea>
+
+            </div>
+
+            <button
+                type="submit"
+                id="save-relationship"
+                class="btn btn-primary"
+                disabled
+            >
+                Create Draft Relationship
+            </button>
+
+            <button
+                type="button"
+                id="cancel-edit"
+                class="btn btn-secondary"
+                hidden
+            >
+                Cancel Edit
+            </button>
+
+        </form>
+
+    </div>
+
+    <!-- ============================================
+         SEARCH AND FILTERS
+         ============================================ -->
+
+    <div class="card">
+
+        <h2>Product Relationships</h2>
+
+        <form
+            method="get"
+            action="{{ url_for('admin_health_issue_products') }}"
+        >
+
+            <div class="form-group">
+
+                <label for="search-relationships">
+                    Search
+                </label>
+
+                <input
+                    id="search-relationships"
+                    name="q"
+                    type="search"
+                    value="{{ q }}"
+                    placeholder="Health issue or product"
+                    maxlength="200"
+                >
+
+            </div>
+
+            <div class="form-group">
+
+                <label for="filter-status">
+                    Status
+                </label>
+
+                <select
+                    id="filter-status"
+                    name="status"
+                >
+
+                    <option value="">
+                        All Statuses
+                    </option>
+
+                    {% for status in [
+                        "draft",
+                        "in_review",
+                        "approved",
+                        "retired"
+                    ] %}
+
+                        <option
+                            value="{{ status }}"
+                            {% if selected_status == status %}
+                                selected
+                            {% endif %}
+                        >
+                            {{ status | replace("_", " ") | title }}
+                        </option>
+
+                    {% endfor %}
+
+                </select>
+
+            </div>
+
+            <div class="form-group">
+
+                <label for="filter-type">
+                    Relationship Type
+                </label>
+
+                <select
+                    id="filter-type"
+                    name="relationship_type"
+                >
+
+                    <option value="">
+                        All Types
+                    </option>
+
+                    {% for type in [
+                        "intended_use",
+                        "conditional",
+                        "not_recommended"
+                    ] %}
+
+                        <option
+                            value="{{ type }}"
+                            {% if selected_type == type %}
+                                selected
+                            {% endif %}
+                        >
+                            {{ type | replace("_", " ") | title }}
+                        </option>
+
+                    {% endfor %}
+
+                </select>
+
+            </div>
+
+            <button
+                type="submit"
+                class="btn btn-primary"
+            >
+                Search
+            </button>
+
+            <a
+                href="{{ url_for('admin_health_issue_products') }}"
+                class="btn btn-secondary"
+            >
+                Clear
+            </a>
+
+        </form>
+
+        <p>
+            Total relationships: {{ total }}
+        </p>
+
+        <!-- ============================================
+             RELATIONSHIP RECORDS
+             ============================================ -->
+
+        {% for item in relationships %}
+
+            <article class="card">
+
+                <h3>
+                    {{ item.health_issue_name }}
+                    &rarr;
+                    {{ item.product_name }}
+                </h3>
+
+                <p>
+                    <strong>Type:</strong>
+                    {{ item.relationship_type
+                        | replace("_", " ")
+                        | title }}
+                </p>
+
+                <p>
+                    <strong>Status:</strong>
+                    {{ item.status
+                        | replace("_", " ")
+                        | title }}
+                </p>
+
+                <p>
+                    <strong>Version:</strong>
+                    {{ item.version }}
+                </p>
+
+                <p>
+                    <strong>Intended Use:</strong>
+                    {{ item.intended_use }}
+                </p>
+
+                <p>
+                    <strong>Region:</strong>
+                    {{ item.region }}
+                </p>
+
+                <p>
+                    <strong>Formulation:</strong>
+                    {{ item.formulation }}
+                </p>
+
+                <p>
+                    <strong>Applicability:</strong>
+                    {{ item.applicability }}
+                </p>
+
+                {% if item.limitations %}
+
+                    <p>
+                        <strong>Limitations:</strong>
+                        {{ item.limitations }}
+                    </p>
+
+                {% endif %}
+
+                <p>
+                    <strong>Source:</strong>
+                    {{ item.source_reference }}
+                </p>
+
+                {% if item.evidence_notes %}
+
+                    <p>
+                        <strong>Evidence Notes:</strong>
+                        {{ item.evidence_notes }}
+                    </p>
+
+                {% endif %}
+
+                {% if item.review_notes %}
+
+                    <p>
+                        <strong>Review Notes:</strong>
+                        {{ item.review_notes }}
+                    </p>
+
+                {% endif %}
+
+                {% if item.status == "draft" %}
+
+                    <button
+                        type="button"
+                        class="btn btn-secondary"
+                        data-action="edit"
+                        disabled
+                        data-id="{{ item.id }}"
+                    >
+                        Edit
+                    </button>
+
+                    <button
+                        type="button"
+                        class="btn btn-primary"
+                        data-action="submit"
+                        disabled
+                        data-id="{{ item.id }}"
+                        data-version="{{ item.version }}"
+                    >
+                        Submit for Review
+                    </button>
+
+                {% elif item.status == "in_review" %}
+
+                    <button
+                        type="button"
+                        class="btn btn-primary"
+                        data-action="approve"
+                        disabled
+                        data-id="{{ item.id }}"
+                        data-version="{{ item.version }}"
+                    >
+                        Approve
+                    </button>
+
+                    <button
+                        type="button"
+                        class="btn btn-secondary"
+                        data-action="reject"
+                        disabled
+                        data-id="{{ item.id }}"
+                        data-version="{{ item.version }}"
+                    >
+                        Reject
+                    </button>
+
+                {% endif %}
+
+                {% if item.status != "retired" %}
+
+                    <button
+                        type="button"
+                        class="btn btn-secondary"
+                        data-action="retire"
+                        disabled
+                        data-id="{{ item.id }}"
+                        data-version="{{ item.version }}"
+                    >
+                        Retire
+                    </button>
+
+                {% endif %}
+
+            </article>
+
+        {% else %}
+
+            <p>
+                No health issue product relationships found.
+            </p>
+
+        {% endfor %}
+
+        <!-- ============================================
+             PAGINATION
+             ============================================ -->
+
+        <nav aria-label="Relationship pagination">
+
+            {% if page > 1 %}
+
+                <a
+                    href="?page={{ page - 1 }}&q={{ q | urlencode }}&status={{ selected_status }}&relationship_type={{ selected_type }}"
+                >
+                    Previous
+                </a>
+
+            {% endif %}
+
+            <span>
+                Page {{ page }} of {{ pages }}
+            </span>
+
+            {% if page < pages %}
+
+                <a
+                    href="?page={{ page + 1 }}&q={{ q | urlencode }}&status={{ selected_status }}&relationship_type={{ selected_type }}"
+                >
+                    Next
+                </a>
+
+            {% endif %}
+
+        </nav>
+
+    </div>
+
+</section>
+
+<script
+    src="{{ url_for('static', path='/js/health_issue_products.js') }}"
+    defer
+></script>
+
+{% endblock %}
