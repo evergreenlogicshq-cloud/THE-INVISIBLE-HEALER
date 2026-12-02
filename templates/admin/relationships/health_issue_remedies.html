@@ -1,0 +1,415 @@
+
+{% extends "admin/base.html" %}
+
+{% block content %}
+<div id="remedy-relationships">
+<noscript>JavaScript is required to create or review relationships.</noscript>
+
+<section class="page-header">
+    <div>
+        <h1>Health Issue Remedies</h1>
+        <p>
+            Manage reviewed clinical relationships between
+            health issues and remedies.
+        </p>
+    </div>
+
+    <button type="button" class="btn btn-primary" id="create-button" disabled>
+        Add Relationship
+    </button>
+</section>
+
+<p>Reviewed relationships do not establish clinical efficacy or authorize treatment.</p>
+
+<section class="card">
+    <form method="get" action="/admin/relationships/health-issue-remedies">
+        <div class="form-group">
+            <label for="q">Search</label>
+            <input
+                id="q"
+                name="q"
+                type="search"
+                value="{{ q }}"
+                placeholder="Search health issue or remedy"
+                maxlength="200"
+            >
+        </div>
+
+        <div class="form-group">
+            <label for="status">Status</label>
+
+            <select id="status" name="status">
+                <option value="">All Statuses</option>
+
+                {% for status in ["draft", "in_review", "approved", "retired"] %}
+                    <option
+                        value="{{ status }}"
+                        {% if selected_status == status %}selected{% endif %}
+                    >
+                        {{ status | replace("_", " ") | title }}
+                    </option>
+                {% endfor %}
+            </select>
+        </div>
+
+        <div class="form-group">
+            <label for="relationship-type-filter">Relationship Type</label>
+
+            <select
+                id="relationship-type-filter"
+                name="relationship_type"
+            >
+                <option value="">All Types</option>
+
+                {% for type in ["helps", "avoid", "caution"] %}
+                    <option
+                        value="{{ type }}"
+                        {% if selected_type == type %}selected{% endif %}
+                    >
+                        {{ type | title }}
+                    </option>
+                {% endfor %}
+            </select>
+        </div>
+
+        <button class="btn btn-primary" type="submit">
+            Search
+        </button>
+
+        <a
+            class="btn"
+            href="/admin/relationships/health-issue-remedies"
+        >
+            Reset
+        </a>
+    </form>
+</section>
+
+<p id="page-message" role="status"></p>
+
+<section class="card">
+    <h2>Relationships ({{ total }})</h2>
+
+    <div class="table-responsive">
+        <table class="table">
+            <thead>
+                <tr>
+                    <th>Health Issue</th>
+                    <th>Remedy</th>
+                    <th>Relationship</th>
+                    <th>Status</th>
+                    <th>Version</th>
+                    <th>Actions</th>
+                </tr>
+            </thead>
+
+            <tbody>
+                {% for item in relationships %}
+                    <tr>
+                        <td>{{ item.health_issue_name }}</td>
+                        <td>{{ item.remedy_name }}</td>
+                        <td>{{ item.relationship_type | title }}</td>
+
+                        <td>
+                            {{ item.status | replace("_", " ") | title }}
+                        </td>
+
+                        <td>{{ item.version }}</td>
+
+                        <td>
+                            <button
+                                type="button"
+                                class="btn"
+                                disabled
+                                data-action="view"
+                                data-id="{{ item.id }}"
+                            >
+                                View
+                            </button>
+
+                            {% if item.status == "draft" %}
+                                <button
+                                    type="button"
+                                    class="btn"
+                                    disabled
+                                data-action="edit"
+                                    data-id="{{ item.id }}"
+                                >
+                                    Edit
+                                </button>
+
+                                <button
+                                    type="button"
+                                    class="btn"
+                                    disabled
+                                data-action="submit"
+                                    data-id="{{ item.id }}"
+                                    data-version="{{ item.version }}"
+                                >
+                                    Submit
+                                </button>
+                            {% endif %}
+
+                            {% if item.status in ("draft", "in_review") %}
+                                <button
+                                    type="button"
+                                    class="btn"
+                                    disabled
+                                data-action="conflicts"
+                                    data-id="{{ item.id }}"
+                                >
+                                    Check Conflicts
+                                </button>
+                            {% endif %}
+
+                            {% if item.status == "in_review" %}
+                                <button
+                                    type="button"
+                                    class="btn"
+                                    disabled
+                                data-action="approve"
+                                    data-id="{{ item.id }}"
+                                    data-version="{{ item.version }}"
+                                >
+                                    Approve
+                                </button>
+
+                                <button
+                                    type="button"
+                                    class="btn"
+                                    disabled
+                                data-action="reject"
+                                    data-id="{{ item.id }}"
+                                    data-version="{{ item.version }}"
+                                >
+                                    Reject
+                                </button>
+                            {% endif %}
+
+                            {% if item.status != "retired" %}
+                                <button
+                                    type="button"
+                                    class="btn"
+                                    disabled
+                                data-action="retire"
+                                    data-id="{{ item.id }}"
+                                    data-version="{{ item.version }}"
+                                >
+                                    Retire
+                                </button>
+                            {% endif %}
+                        </td>
+                    </tr>
+
+                {% else %}
+                    <tr>
+                        <td colspan="6">
+                            No remedy relationships found.
+                        </td>
+                    </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+
+    <nav aria-label="Relationship pagination">
+        {% if page > 1 %}
+            <a
+                href="?page={{ page - 1 }}&q={{ q | urlencode }}&status={{ selected_status }}&relationship_type={{ selected_type }}"
+            >
+                Previous
+            </a>
+        {% endif %}
+
+        <span>Page {{ page }} of {{ pages }}</span>
+
+        {% if page < pages %}
+            <a
+                href="?page={{ page + 1 }}&q={{ q | urlencode }}&status={{ selected_status }}&relationship_type={{ selected_type }}"
+            >
+                Next
+            </a>
+        {% endif %}
+    </nav>
+</section>
+
+<dialog id="relationship-dialog">
+    <form id="relationship-form" method="post">
+        <h2 id="dialog-title">Add Relationship</h2>
+
+        <p id="form-message" role="alert"></p>
+
+        <div id="entity-fields">
+            <div class="form-group">
+                <label for="health-issue-search">Health Issue</label>
+
+                <input
+                    id="health-issue-search"
+                    type="search"
+                    autocomplete="off"
+                    placeholder="Search health issues"
+                >
+
+                <select
+                    id="health-issue-id"
+                    name="health_issue_id"
+                    required
+                >
+                    <option value="">Select Health Issue</option>
+                </select>
+            </div>
+
+            <div class="form-group">
+                <label for="remedy-search">Remedy</label>
+
+                <input
+                    id="remedy-search"
+                    type="search"
+                    autocomplete="off"
+                    placeholder="Search remedies"
+                >
+
+                <select
+                    id="remedy-id"
+                    name="remedy_id"
+                    required
+                >
+                    <option value="">Select Remedy</option>
+                </select>
+            </div>
+        </div>
+
+        <div class="form-group">
+            <label for="relationship-type">Relationship Type</label>
+
+            <select
+                id="relationship-type"
+                name="relationship_type"
+                required
+            >
+                <option value="helps">Helps</option>
+                <option value="avoid">Avoid</option>
+                <option value="caution">Caution</option>
+            </select>
+        </div>
+
+        <div class="form-group">
+            <label for="applicability">Clinical Applicability</label>
+
+            <textarea
+                id="applicability"
+                name="applicability"
+                maxlength="4000"
+                rows="4"
+                required
+            ></textarea>
+        </div>
+
+        <div class="form-group">
+            <label for="limitations">Limitations and Warnings</label>
+
+            <textarea
+                id="limitations"
+                name="limitations"
+                maxlength="4000"
+                rows="4"
+            ></textarea>
+        </div>
+
+        <div class="form-group">
+            <label for="source-reference">Evidence Source</label>
+
+            <textarea
+                id="source-reference"
+                name="source_reference"
+                maxlength="4000"
+                rows="3"
+                required
+            ></textarea>
+        </div>
+
+        <div class="form-group">
+            <label for="evidence-notes">Evidence Notes</label>
+
+            <textarea
+                id="evidence-notes"
+                name="evidence_notes"
+                maxlength="10000"
+                rows="4"
+            ></textarea>
+        </div>
+
+        <div class="form-actions">
+            <button
+                type="button"
+                class="btn"
+                id="close-form"
+            >
+                Cancel
+            </button>
+
+            <button
+                type="submit"
+                class="btn btn-primary"
+                id="save-button"
+            >
+                Save Relationship
+            </button>
+        </div>
+    </form>
+</dialog>
+
+<dialog id="details-dialog">
+    <h2 id="details-title">Relationship Details</h2>
+
+    <div id="details-content"></div>
+
+    <button
+        id="close-details"
+        type="button"
+        class="btn"
+    >
+        Close
+    </button>
+</dialog>
+
+<dialog id="review-dialog">
+    <form id="review-form" method="post">
+        <h2 id="review-title">Clinical Review</h2>
+
+        <p id="review-message" role="alert"></p>
+        <div id="review-conflicts"></div>
+
+        <div class="form-group">
+            <label for="review-notes">Review Notes</label>
+
+            <textarea
+                id="review-notes"
+                rows="4"
+                maxlength="2000"
+            ></textarea>
+        </div>
+
+        <button type="button" class="btn" id="close-review">
+            Cancel
+        </button>
+
+        <button type="submit" class="btn btn-primary">
+            Confirm
+        </button>
+    </form>
+</dialog>
+
+<div
+    id="relationship-config"
+    data-api="/api/admin/relationships/health-issue-remedies"
+    data-csrf="{{ csrf_token }}"
+    hidden
+></div>
+
+</div>
+
+<script src="{{ url_for('static', path='/js/health_issue_remedies.js') }}" defer></script>
+
+{% endblock %}
+

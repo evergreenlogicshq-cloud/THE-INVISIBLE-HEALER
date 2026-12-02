@@ -2228,3 +2228,16 @@ a.nav-link:hover {
 #product-relationships [hidden] {
     display: none !important;
 }
+
+/* Phase 14 remedy relationship management */
+#remedy-relationships { display: grid; gap: 1.25rem; }
+#remedy-relationships .page-header { display: flex; justify-content: space-between; gap: 1rem; }
+#remedy-relationships .card { padding: 1.5rem; background: #fff; border: 1px solid #e2e8f0; border-radius: 0.75rem; }
+#remedy-relationships .table-responsive { overflow-x: auto; }
+#remedy-relationships table { width: 100%; border-collapse: collapse; }
+#remedy-relationships th, #remedy-relationships td { padding: 0.75rem; border-bottom: 1px solid #e2e8f0; text-align: left; }
+#remedy-relationships label { display: block; margin-bottom: 0.4rem; }
+#remedy-relationships input, #remedy-relationships select, #remedy-relationships textarea { width: 100%; padding: 0.65rem; border: 1px solid #cbd5e1; border-radius: 0.4rem; font: inherit; }
+#remedy-relationships dialog { width: min(760px, 92vw); max-height: 90vh; overflow: auto; margin: auto; padding: 1.5rem; border: 1px solid #e2e8f0; border-radius: 0.75rem; }
+#remedy-relationships dialog::backdrop { background: rgba(15, 23, 42, 0.65); }
+#remedy-relationships [hidden] { display: none !important; }

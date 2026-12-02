@@ -9,7 +9,11 @@ from app.models.admin.medical_concepts.catalog_entities import (
 )
 from app.models.admin.medical_concepts.clinical_entities import HealthIssue, Symptom
 from app.models.admin.medical_concepts.concept import ConceptAlias, MedicalConcept
-from app.models.admin.relationships import HealthIssueProduct, HealthIssueSymptom
+from app.models.admin.relationships import (
+    HealthIssueProduct,
+    HealthIssueRemedy,
+    HealthIssueSymptom,
+)
 
 __all__ = [
     "AdminLoginAttempt",
@@ -19,6 +23,7 @@ __all__ = [
     "ConceptAlias",
     "HealthIssue",
     "HealthIssueProduct",
+    "HealthIssueRemedy",
     "HealthIssueSymptom",
     "Ingredient",
     "MedicalConcept",

@@ -369,6 +369,15 @@
                     <span>Health Issue Products</span>
                 </a>
 
+                <a
+                    href="{{ url_for('admin_health_issue_remedies') }}"
+                    class="nav-link {% if active_page == 'health-issue-remedies' %}active{% endif %}"
+                    {% if active_page == 'health-issue-remedies' %}aria-current="page"{% endif %}
+                >
+                    <span aria-hidden="true">⌁</span>
+                    <span>Health Issue Remedies</span>
+                </a>
+
                 <!-- ==================================
                      EVIDENCE AND SAFETY
                      ================================== -->

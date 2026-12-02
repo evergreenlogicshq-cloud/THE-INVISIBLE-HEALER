@@ -1,6 +1,6 @@
 """
 The Invisible Healer
-Phases 04-13 - Alembic Migration Tests
+Phases 04-14 - Alembic Migration Tests
 
 Purpose:
     Verify migration history and database schema
@@ -16,6 +16,7 @@ Tests:
     - Phase 11 catalog entities.
     - Phase 12 health issue symptom relationships.
     - Phase 13 health issue product relationships.
+    - Phase 14 health issue remedy relationships.
     - Single migration head.
     - ORM metadata registration.
     - Database constraints and indexes.
@@ -84,8 +85,15 @@ def isolated_migration_database(tmp_path: Path, monkeypatch: pytest.MonkeyPatch)
 
     database_path = tmp_path / "migration_test.sqlite3"
     database_url = f"sqlite+pysqlite:///{database_path.as_posix()}"
-    settings = SimpleNamespace(DATABASE_URL=database_url, DB_CONNECT_TIMEOUT=5)
-    monkeypatch.setattr("app.core.config.get_settings", lambda: settings)
+    settings = SimpleNamespace(
+        DATABASE_URL=database_url,
+        DB_CONNECT_TIMEOUT=5,
+    )
+
+    monkeypatch.setattr(
+        "app.core.config.get_settings",
+        lambda: settings,
+    )
 
     return database_url
 
@@ -132,7 +140,7 @@ def test_admin_auth_revision_exists(migration_config: Config) -> None:
 
 def test_migration_history_has_single_head(migration_config: Config) -> None:
     script = ScriptDirectory.from_config(migration_config)
-    assert script.get_heads() == ["0008"]
+    assert script.get_heads() == ["0009"]
 
 
 # ============================================
@@ -141,7 +149,7 @@ def test_migration_history_has_single_head(migration_config: Config) -> None:
 
 
 def test_metadata_contains_auth_tables() -> None:
-    """Verify ORM metadata for Phases 01-13."""
+    """Verify ORM metadata for Phases 01-14."""
 
     assert Base.metadata is not None
     assert set(Base.metadata.tables) == AUTH_TABLES | {
@@ -155,6 +163,7 @@ def test_metadata_contains_auth_tables() -> None:
         "ingredients",
         "disease_symptoms",
         "health_issue_products",
+        "health_issue_remedies",
     }
 
 
@@ -276,7 +285,11 @@ def test_authentication_table_columns(
             "revoked_at",
         }
 
-        assert attempt_columns == {"id", "client_key", "attempted_at"}
+        assert attempt_columns == {
+            "id",
+            "client_key",
+            "attempted_at",
+        }
 
     finally:
         engine.dispose()
@@ -317,6 +330,7 @@ def test_no_schema_drift(
             }
 
             expected_columns = {column.name for column in model_table.columns}
+
             assert actual_columns == expected_columns
 
     finally:
@@ -621,6 +635,7 @@ def test_phase11_upgrade_and_downgrade(
         assert not {"products", "remedies", "ingredients"} & remaining_tables
         assert "disease_symptoms" not in remaining_tables
         assert "health_issue_products" not in remaining_tables
+        assert "health_issue_remedies" not in remaining_tables
 
     finally:
         engine.dispose()
@@ -642,7 +657,10 @@ def test_phase11_postgresql_sql_compiles_offline(
         DB_CONNECT_TIMEOUT=5,
     )
 
-    monkeypatch.setattr("app.core.config.get_settings", lambda: settings)
+    monkeypatch.setattr(
+        "app.core.config.get_settings",
+        lambda: settings,
+    )
 
     command.upgrade(migration_config, "0005:0006", sql=True)
 
@@ -793,7 +811,11 @@ def test_phase12_upgrade_and_downgrade(
         assert any(
             constraint["name"] == "uq_disease_symptoms_pair_type"
             and set(constraint["column_names"])
-            == {"health_issue_id", "symptom_id", "relationship_type"}
+            == {
+                "health_issue_id",
+                "symptom_id",
+                "relationship_type",
+            }
             for constraint in unique_constraints
         )
 
@@ -900,7 +922,10 @@ def test_phase12_postgresql_sql_compiles_offline(
         DB_CONNECT_TIMEOUT=5,
     )
 
-    monkeypatch.setattr("app.core.config.get_settings", lambda: settings)
+    monkeypatch.setattr(
+        "app.core.config.get_settings",
+        lambda: settings,
+    )
 
     command.upgrade(migration_config, "0006:0007", sql=True)
 
@@ -1195,7 +1220,10 @@ def test_phase13_postgresql_sql_compiles_offline(
         DB_CONNECT_TIMEOUT=5,
     )
 
-    monkeypatch.setattr("app.core.config.get_settings", lambda: settings)
+    monkeypatch.setattr(
+        "app.core.config.get_settings",
+        lambda: settings,
+    )
 
     command.upgrade(migration_config, "0007:0008", sql=True)
 
@@ -1227,3 +1255,316 @@ def test_phase13_postgresql_sql_compiles_offline(
     assert "ix_health_issue_products_product_status" in sql
     assert "ix_health_issue_products_status" in sql
     assert "ix_health_issue_products_type_status" in sql
+
+
+# ============================================
+# TEST 27 - PHASE 14 REVISION
+# ============================================
+
+
+def test_phase14_revision_exists(migration_config: Config) -> None:
+    revision = ScriptDirectory.from_config(migration_config).get_revision("0009")
+    assert revision is not None
+    assert revision.down_revision == "0008"
+
+
+# ============================================
+# TEST 28 - PHASE 14 UPGRADE AND DOWNGRADE
+# ============================================
+
+
+def test_phase14_upgrade_and_downgrade(
+    migration_config: Config, isolated_migration_database: str
+) -> None:
+    """
+    Verify health issue remedy relationship schema,
+    foreign keys, constraints, indexes and downgrade.
+    """
+
+    command.upgrade(migration_config, "0008")
+    engine = create_engine(isolated_migration_database)
+
+    try:
+        previous_tables = set(inspect(engine).get_table_names())
+        assert "health_issue_remedies" not in previous_tables
+
+        command.upgrade(migration_config, "0009")
+
+        inspector = inspect(engine)
+        tables = set(inspector.get_table_names())
+
+        assert tables == previous_tables | {"health_issue_remedies"}
+
+        # Verify relationship table columns.
+
+        columns = {
+            column["name"] for column in inspector.get_columns("health_issue_remedies")
+        }
+
+        assert columns == {
+            "id",
+            "health_issue_id",
+            "remedy_id",
+            "relationship_type",
+            "direction",
+            "applicability",
+            "limitations",
+            "source_reference",
+            "evidence_notes",
+            "status",
+            "version",
+            "created_by",
+            "updated_by",
+            "reviewed_by",
+            "review_notes",
+            "created_at",
+            "updated_at",
+            "reviewed_at",
+            "retired_at",
+        }
+
+        # Verify required and optional columns.
+
+        column_details = {
+            column["name"]: column
+            for column in inspector.get_columns("health_issue_remedies")
+        }
+
+        required_columns = {
+            "id",
+            "health_issue_id",
+            "remedy_id",
+            "relationship_type",
+            "direction",
+            "applicability",
+            "source_reference",
+            "status",
+            "version",
+            "created_by",
+            "updated_by",
+            "created_at",
+            "updated_at",
+        }
+
+        optional_columns = {
+            "limitations",
+            "evidence_notes",
+            "reviewed_by",
+            "review_notes",
+            "reviewed_at",
+            "retired_at",
+        }
+
+        for column_name in required_columns:
+            assert column_details[column_name]["nullable"] is False
+
+        for column_name in optional_columns:
+            assert column_details[column_name]["nullable"] is True
+
+        # Verify primary key.
+
+        primary_key = inspector.get_pk_constraint("health_issue_remedies")
+        assert primary_key["constrained_columns"] == ["id"]
+
+        # Verify foreign keys.
+
+        foreign_keys = inspector.get_foreign_keys("health_issue_remedies")
+
+        assert any(
+            fk["referred_table"] == "health_issues"
+            and fk["constrained_columns"] == ["health_issue_id"]
+            and fk["referred_columns"] == ["concept_id"]
+            for fk in foreign_keys
+        )
+
+        assert any(
+            fk["referred_table"] == "remedies"
+            and fk["constrained_columns"] == ["remedy_id"]
+            and fk["referred_columns"] == ["concept_id"]
+            for fk in foreign_keys
+        )
+
+        # Verify duplicate prevention.
+
+        unique_constraints = inspector.get_unique_constraints("health_issue_remedies")
+
+        assert any(
+            constraint["name"] == "uq_health_issue_remedies_pair_type"
+            and set(constraint["column_names"])
+            == {
+                "health_issue_id",
+                "remedy_id",
+                "relationship_type",
+            }
+            for constraint in unique_constraints
+        )
+
+        # Verify relationship check constraints.
+
+        checks = {
+            constraint["name"]
+            for constraint in inspector.get_check_constraints("health_issue_remedies")
+        }
+
+        assert {
+            "ck_health_issue_remedies_relationship_type",
+            "ck_health_issue_remedies_relationship_direction",
+            "ck_health_issue_remedies_relationship_status",
+            "ck_health_issue_remedies_relationship_version",
+            "ck_health_issue_remedies_relationship_context",
+            "ck_health_issue_remedies_relationship_source",
+            "ck_health_issue_remedies_relationship_limitations",
+            "ck_health_issue_remedies_relationship_approval",
+        } <= checks
+
+        # Verify relationship indexes.
+
+        indexes = {
+            index["name"]: index["column_names"]
+            for index in inspector.get_indexes("health_issue_remedies")
+        }
+
+        assert indexes["ix_health_issue_remedies_health_issue_status"] == [
+            "health_issue_id",
+            "status",
+        ]
+
+        assert indexes["ix_health_issue_remedies_remedy_status"] == [
+            "remedy_id",
+            "status",
+        ]
+
+        assert indexes["ix_health_issue_remedies_status"] == ["status"]
+
+        assert indexes["ix_health_issue_remedies_type_status"] == [
+            "relationship_type",
+            "status",
+        ]
+
+        # Verify current migration revision.
+
+        with engine.connect() as connection:
+            version = connection.execute(
+                text("SELECT version_num FROM alembic_version")
+            ).scalar_one()
+
+        assert version == "0009"
+
+        # Downgrade Phase 14 -> Phase 13.
+
+        command.downgrade(migration_config, "0008")
+
+        remaining_tables = set(inspect(engine).get_table_names())
+
+        assert "health_issue_remedies" not in remaining_tables
+        assert remaining_tables == previous_tables
+
+        assert {
+            "medical_concepts",
+            "concept_aliases",
+            "health_issues",
+            "symptoms",
+            "products",
+            "remedies",
+            "ingredients",
+            "disease_symptoms",
+            "health_issue_products",
+            "audit_events",
+        } <= remaining_tables
+
+        with engine.connect() as connection:
+            version = connection.execute(
+                text("SELECT version_num FROM alembic_version")
+            ).scalar_one()
+
+        assert version == "0008"
+
+        # Verify Phase 14 can be upgraded again.
+
+        command.upgrade(migration_config, "0009")
+        assert "health_issue_remedies" in inspect(engine).get_table_names()
+
+        with engine.connect() as connection:
+            version = connection.execute(
+                text("SELECT version_num FROM alembic_version")
+            ).scalar_one()
+
+        assert version == "0009"
+
+    finally:
+        engine.dispose()
+
+
+# ============================================
+# TEST 29 - PHASE 14 POSTGRESQL SQL
+# ============================================
+
+
+def test_phase14_postgresql_sql_compiles_offline(
+    migration_config: Config, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """
+    Compile Phase 14 PostgreSQL migration SQL
+    without connecting to a live database.
+    """
+
+    output = StringIO()
+    migration_config.output_buffer = output
+
+    settings = SimpleNamespace(
+        DATABASE_URL="postgresql+psycopg://test:test@localhost/test",
+        DB_CONNECT_TIMEOUT=5,
+    )
+
+    monkeypatch.setattr(
+        "app.core.config.get_settings",
+        lambda: settings,
+    )
+
+    command.upgrade(migration_config, "0008:0009", sql=True)
+
+    sql = output.getvalue()
+
+    assert "CREATE TABLE health_issue_remedies" in sql
+    assert "REFERENCES health_issues" in sql
+    assert "REFERENCES remedies" in sql
+    assert "ON DELETE RESTRICT" in sql
+
+    # Verify relationship semantics.
+
+    assert "helps" in sql
+    assert "avoid" in sql
+    assert "caution" in sql
+
+    # Verify relationship context and evidence.
+
+    assert "applicability" in sql
+    assert "limitations" in sql
+    assert "source_reference" in sql
+    assert "evidence_notes" in sql
+
+    # Verify review and versioning metadata.
+
+    assert "version" in sql
+    assert "reviewed_by" in sql
+    assert "review_notes" in sql
+    assert "reviewed_at" in sql
+
+    # Verify relationship constraints.
+
+    assert "uq_health_issue_remedies_pair_type" in sql
+    assert "ck_health_issue_remedies_relationship_type" in sql
+    assert "ck_health_issue_remedies_relationship_direction" in sql
+    assert "ck_health_issue_remedies_relationship_status" in sql
+    assert "ck_health_issue_remedies_relationship_version" in sql
+    assert "ck_health_issue_remedies_relationship_context" in sql
+    assert "ck_health_issue_remedies_relationship_source" in sql
+    assert "ck_health_issue_remedies_relationship_limitations" in sql
+    assert "ck_health_issue_remedies_relationship_approval" in sql
+
+    # Verify relationship indexes.
+
+    assert "ix_health_issue_remedies_health_issue_status" in sql
+    assert "ix_health_issue_remedies_remedy_status" in sql
+    assert "ix_health_issue_remedies_status" in sql
+    assert "ix_health_issue_remedies_type_status" in sql

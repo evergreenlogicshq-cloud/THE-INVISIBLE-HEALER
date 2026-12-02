@@ -5,10 +5,14 @@ import uuid
 from sqlalchemy import func, or_, select
 from sqlalchemy.orm import Session, aliased, selectinload
 
-from app.models.admin.medical_concepts.catalog_entities import Product
+from app.models.admin.medical_concepts.catalog_entities import Product, Remedy
 from app.models.admin.medical_concepts.clinical_entities import HealthIssue, Symptom
 from app.models.admin.medical_concepts.concept import MedicalConcept
-from app.models.admin.relationships import HealthIssueProduct, HealthIssueSymptom
+from app.models.admin.relationships import (
+    HealthIssueProduct,
+    HealthIssueRemedy,
+    HealthIssueSymptom,
+)
 
 
 def relationship_statement():
@@ -409,3 +413,172 @@ def list_product_negative_constraints(
     )
 
     return list(db.scalars(statement).all())
+
+
+# Phase 14 - Health issue remedy relationships
+
+
+def remedy_relationship_statement():
+    """Load relationship endpoints and their medical concepts."""
+    return select(HealthIssueRemedy).options(
+        selectinload(HealthIssueRemedy.health_issue).selectinload(HealthIssue.concept),
+        selectinload(HealthIssueRemedy.remedy).selectinload(Remedy.concept),
+    )
+
+
+def get_remedy_relationship(
+    db: Session, relationship_id: uuid.UUID, *, lock: bool = False
+) -> HealthIssueRemedy | None:
+    statement = remedy_relationship_statement().where(
+        HealthIssueRemedy.id == relationship_id
+    )
+    if lock:
+        statement = statement.with_for_update().execution_options(
+            populate_existing=True
+        )
+    return db.scalar(statement)
+
+
+def find_duplicate_remedy_relationship(
+    db: Session,
+    *,
+    health_issue_id: uuid.UUID,
+    remedy_id: uuid.UUID,
+    relationship_type: str,
+    exclude_id: uuid.UUID | None = None,
+) -> HealthIssueRemedy | None:
+    statement = select(HealthIssueRemedy).where(
+        HealthIssueRemedy.health_issue_id == health_issue_id,
+        HealthIssueRemedy.remedy_id == remedy_id,
+        HealthIssueRemedy.relationship_type == relationship_type,
+    )
+    if exclude_id is not None:
+        statement = statement.where(HealthIssueRemedy.id != exclude_id)
+    return db.scalar(statement)
+
+
+def find_conflicting_remedy_relationships(
+    db: Session,
+    *,
+    health_issue_id: uuid.UUID,
+    remedy_id: uuid.UUID,
+    relationship_type: str,
+    exclude_id: uuid.UUID | None = None,
+    approved_only: bool = False,
+) -> list[HealthIssueRemedy]:
+    """Find direct helps/avoid contradictions without interpreting context."""
+    opposite = {"helps": "avoid", "avoid": "helps"}.get(relationship_type)
+    if opposite is None:
+        return []
+    statement = select(HealthIssueRemedy).where(
+        HealthIssueRemedy.health_issue_id == health_issue_id,
+        HealthIssueRemedy.remedy_id == remedy_id,
+        HealthIssueRemedy.relationship_type == opposite,
+        HealthIssueRemedy.status == "approved"
+        if approved_only
+        else HealthIssueRemedy.status.in_(("draft", "in_review", "approved")),
+    )
+    if exclude_id is not None:
+        statement = statement.where(HealthIssueRemedy.id != exclude_id)
+    return list(db.scalars(statement.order_by(HealthIssueRemedy.id)).all())
+
+
+def list_remedy_relationships(
+    db: Session,
+    *,
+    page: int = 1,
+    page_size: int = 20,
+    query: str | None = None,
+    relationship_status: str | None = None,
+    relationship_type: str | None = None,
+    health_issue_id: uuid.UUID | None = None,
+    remedy_id: uuid.UUID | None = None,
+) -> tuple[list[HealthIssueRemedy], int]:
+    health_concept = aliased(MedicalConcept)
+    remedy_concept = aliased(MedicalConcept)
+    statement = (
+        remedy_relationship_statement()
+        .join(health_concept, health_concept.id == HealthIssueRemedy.health_issue_id)
+        .join(remedy_concept, remedy_concept.id == HealthIssueRemedy.remedy_id)
+    )
+    if relationship_status:
+        statement = statement.where(HealthIssueRemedy.status == relationship_status)
+    if relationship_type:
+        statement = statement.where(
+            HealthIssueRemedy.relationship_type == relationship_type
+        )
+    if health_issue_id is not None:
+        statement = statement.where(
+            HealthIssueRemedy.health_issue_id == health_issue_id
+        )
+    if remedy_id is not None:
+        statement = statement.where(HealthIssueRemedy.remedy_id == remedy_id)
+    if query and query.strip():
+        term = query.strip()
+        statement = statement.where(
+            or_(
+                health_concept.canonical_name.icontains(term, autoescape=True),
+                remedy_concept.canonical_name.icontains(term, autoescape=True),
+            )
+        )
+    total = (
+        db.scalar(select(func.count()).select_from(statement.order_by(None).subquery()))
+        or 0
+    )
+    statement = (
+        statement.order_by(
+            health_concept.canonical_name,
+            remedy_concept.canonical_name,
+            HealthIssueRemedy.id,
+        )
+        .offset((page - 1) * page_size)
+        .limit(page_size)
+    )
+    return list(db.scalars(statement).all()), total
+
+
+def list_approved_remedy_relationships(
+    db: Session,
+    *,
+    health_issue_id: uuid.UUID | None = None,
+    remedy_id: uuid.UUID | None = None,
+) -> list[HealthIssueRemedy]:
+    """Return reviewed relationships only when both endpoints remain approved.
+
+    These records are not treatment recommendations.
+    """
+    health_concept = aliased(MedicalConcept)
+    remedy_concept = aliased(MedicalConcept)
+    statement = (
+        remedy_relationship_statement()
+        .join(HealthIssue, HealthIssue.concept_id == HealthIssueRemedy.health_issue_id)
+        .join(Remedy, Remedy.concept_id == HealthIssueRemedy.remedy_id)
+        .join(health_concept, health_concept.id == HealthIssue.concept_id)
+        .join(remedy_concept, remedy_concept.id == Remedy.concept_id)
+        .where(
+            HealthIssueRemedy.status == "approved",
+            HealthIssueRemedy.reviewed_by.is_not(None),
+            HealthIssueRemedy.reviewed_at.is_not(None),
+            HealthIssue.status == "approved",
+            Remedy.status == "approved",
+            health_concept.status == "approved",
+            remedy_concept.status == "approved",
+            health_concept.kind == "health_issue",
+            remedy_concept.kind == "remedy",
+        )
+    )
+    if health_issue_id is not None:
+        statement = statement.where(
+            HealthIssueRemedy.health_issue_id == health_issue_id
+        )
+    if remedy_id is not None:
+        statement = statement.where(HealthIssueRemedy.remedy_id == remedy_id)
+    return list(
+        db.scalars(
+            statement.order_by(
+                health_concept.canonical_name,
+                remedy_concept.canonical_name,
+                HealthIssueRemedy.id,
+            )
+        ).all()
+    )
