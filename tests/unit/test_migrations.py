@@ -1,6 +1,6 @@
 """
 The Invisible Healer
-Phases 04-14 - Alembic Migration Tests
+Phases 04-15 - Alembic Migration Tests
 
 Purpose:
     Verify migration history and database schema
@@ -17,6 +17,7 @@ Tests:
     - Phase 12 health issue symptom relationships.
     - Phase 13 health issue product relationships.
     - Phase 14 health issue remedy relationships.
+    - Phase 15 symptom product and remedy relationships.
     - Single migration head.
     - ORM metadata registration.
     - Database constraints and indexes.
@@ -85,6 +86,7 @@ def isolated_migration_database(tmp_path: Path, monkeypatch: pytest.MonkeyPatch)
 
     database_path = tmp_path / "migration_test.sqlite3"
     database_url = f"sqlite+pysqlite:///{database_path.as_posix()}"
+
     settings = SimpleNamespace(
         DATABASE_URL=database_url,
         DB_CONNECT_TIMEOUT=5,
@@ -140,7 +142,7 @@ def test_admin_auth_revision_exists(migration_config: Config) -> None:
 
 def test_migration_history_has_single_head(migration_config: Config) -> None:
     script = ScriptDirectory.from_config(migration_config)
-    assert script.get_heads() == ["0009"]
+    assert script.get_heads() == ["0010"]
 
 
 # ============================================
@@ -149,9 +151,10 @@ def test_migration_history_has_single_head(migration_config: Config) -> None:
 
 
 def test_metadata_contains_auth_tables() -> None:
-    """Verify ORM metadata for Phases 01-14."""
+    """Verify ORM metadata for Phases 01-15."""
 
     assert Base.metadata is not None
+
     assert set(Base.metadata.tables) == AUTH_TABLES | {
         "audit_events",
         "medical_concepts",
@@ -164,6 +167,8 @@ def test_metadata_contains_auth_tables() -> None:
         "disease_symptoms",
         "health_issue_products",
         "health_issue_remedies",
+        "symptom_products",
+        "symptom_remedies",
     }
 
 
@@ -636,6 +641,8 @@ def test_phase11_upgrade_and_downgrade(
         assert "disease_symptoms" not in remaining_tables
         assert "health_issue_products" not in remaining_tables
         assert "health_issue_remedies" not in remaining_tables
+        assert "symptom_products" not in remaining_tables
+        assert "symptom_remedies" not in remaining_tables
 
     finally:
         engine.dispose()
@@ -1568,3 +1575,550 @@ def test_phase14_postgresql_sql_compiles_offline(
     assert "ix_health_issue_remedies_remedy_status" in sql
     assert "ix_health_issue_remedies_status" in sql
     assert "ix_health_issue_remedies_type_status" in sql
+
+
+# ============================================
+# TEST 30 - PHASE 15 REVISION
+# ============================================
+
+
+def test_phase15_revision_exists(migration_config: Config) -> None:
+    revision = ScriptDirectory.from_config(migration_config).get_revision("0010")
+    assert revision is not None
+    assert revision.down_revision == "0009"
+
+
+# ============================================
+# TEST 31 - PHASE 15 UPGRADE AND DOWNGRADE
+# ============================================
+
+
+def test_phase15_upgrade_and_downgrade(
+    migration_config: Config, isolated_migration_database: str
+) -> None:
+    """
+    Verify symptom product and symptom remedy relationship
+    schemas, foreign keys, constraints, indexes and downgrade.
+    """
+
+    command.upgrade(migration_config, "0009")
+    engine = create_engine(isolated_migration_database)
+
+    try:
+        previous_tables = set(inspect(engine).get_table_names())
+
+        assert "symptom_products" not in previous_tables
+        assert "symptom_remedies" not in previous_tables
+
+        command.upgrade(migration_config, "0010")
+
+        inspector = inspect(engine)
+        tables = set(inspector.get_table_names())
+
+        assert tables == previous_tables | {
+            "symptom_products",
+            "symptom_remedies",
+        }
+
+        # ============================================
+        # SYMPTOM PRODUCT RELATIONSHIP
+        # ============================================
+
+        # Verify relationship table columns.
+
+        product_columns = {
+            column["name"] for column in inspector.get_columns("symptom_products")
+        }
+
+        assert product_columns == {
+            "id",
+            "symptom_id",
+            "product_id",
+            "relationship_type",
+            "direction",
+            "intended_use",
+            "qualifier",
+            "region",
+            "formulation",
+            "applicability",
+            "limitations",
+            "source_reference",
+            "evidence_notes",
+            "status",
+            "version",
+            "created_by",
+            "updated_by",
+            "reviewed_by",
+            "review_notes",
+            "created_at",
+            "updated_at",
+            "reviewed_at",
+            "retired_at",
+        }
+
+        # Verify required and optional columns.
+
+        product_column_details = {
+            column["name"]: column
+            for column in inspector.get_columns("symptom_products")
+        }
+
+        product_required_columns = {
+            "id",
+            "symptom_id",
+            "product_id",
+            "relationship_type",
+            "direction",
+            "intended_use",
+            "region",
+            "formulation",
+            "applicability",
+            "source_reference",
+            "status",
+            "version",
+            "created_by",
+            "updated_by",
+            "created_at",
+            "updated_at",
+        }
+
+        product_optional_columns = {
+            "qualifier",
+            "limitations",
+            "evidence_notes",
+            "reviewed_by",
+            "review_notes",
+            "reviewed_at",
+            "retired_at",
+        }
+
+        for column_name in product_required_columns:
+            assert product_column_details[column_name]["nullable"] is False
+
+        for column_name in product_optional_columns:
+            assert product_column_details[column_name]["nullable"] is True
+
+        # Verify primary key.
+
+        product_primary_key = inspector.get_pk_constraint("symptom_products")
+
+        assert product_primary_key["constrained_columns"] == ["id"]
+
+        # Verify foreign keys.
+
+        product_foreign_keys = inspector.get_foreign_keys("symptom_products")
+
+        assert any(
+            fk["referred_table"] == "symptoms"
+            and fk["constrained_columns"] == ["symptom_id"]
+            and fk["referred_columns"] == ["concept_id"]
+            and fk["options"].get("ondelete") == "RESTRICT"
+            for fk in product_foreign_keys
+        )
+
+        assert any(
+            fk["referred_table"] == "products"
+            and fk["constrained_columns"] == ["product_id"]
+            and fk["referred_columns"] == ["concept_id"]
+            and fk["options"].get("ondelete") == "RESTRICT"
+            for fk in product_foreign_keys
+        )
+
+        # Verify duplicate prevention.
+
+        product_unique_constraints = inspector.get_unique_constraints(
+            "symptom_products"
+        )
+
+        assert any(
+            constraint["name"] == "uq_symptom_products_pair_scope"
+            and set(constraint["column_names"])
+            == {
+                "symptom_id",
+                "product_id",
+                "relationship_type",
+                "region",
+                "formulation",
+            }
+            for constraint in product_unique_constraints
+        )
+
+        # Verify relationship check constraints.
+
+        product_checks = {
+            constraint["name"]
+            for constraint in inspector.get_check_constraints("symptom_products")
+        }
+
+        assert {
+            "ck_symptom_products_relationship_type",
+            "ck_symptom_products_relationship_direction",
+            "ck_symptom_products_relationship_status",
+            "ck_symptom_products_relationship_version",
+            "ck_symptom_products_relationship_intended_use",
+            "ck_symptom_products_relationship_region",
+            "ck_symptom_products_relationship_formulation",
+            "ck_symptom_products_relationship_context",
+            "ck_symptom_products_relationship_source",
+            "ck_symptom_products_relationship_limitations",
+            "ck_symptom_products_relationship_approval",
+        } <= product_checks
+
+        # Verify relationship indexes.
+
+        product_indexes = {
+            index["name"]: index["column_names"]
+            for index in inspector.get_indexes("symptom_products")
+        }
+
+        assert product_indexes["ix_symptom_products_symptom_status"] == [
+            "symptom_id",
+            "status",
+        ]
+
+        assert product_indexes["ix_symptom_products_product_status"] == [
+            "product_id",
+            "status",
+        ]
+
+        assert product_indexes["ix_symptom_products_status"] == ["status"]
+
+        assert product_indexes["ix_symptom_products_type_status"] == [
+            "relationship_type",
+            "status",
+        ]
+
+        # ============================================
+        # SYMPTOM REMEDY RELATIONSHIP
+        # ============================================
+
+        # Verify relationship table columns.
+
+        remedy_columns = {
+            column["name"] for column in inspector.get_columns("symptom_remedies")
+        }
+
+        assert remedy_columns == {
+            "id",
+            "symptom_id",
+            "remedy_id",
+            "relationship_type",
+            "direction",
+            "qualifier",
+            "applicability",
+            "limitations",
+            "source_reference",
+            "evidence_notes",
+            "status",
+            "version",
+            "created_by",
+            "updated_by",
+            "reviewed_by",
+            "review_notes",
+            "created_at",
+            "updated_at",
+            "reviewed_at",
+            "retired_at",
+        }
+
+        # Verify required and optional columns.
+
+        remedy_column_details = {
+            column["name"]: column
+            for column in inspector.get_columns("symptom_remedies")
+        }
+
+        remedy_required_columns = {
+            "id",
+            "symptom_id",
+            "remedy_id",
+            "relationship_type",
+            "direction",
+            "applicability",
+            "source_reference",
+            "status",
+            "version",
+            "created_by",
+            "updated_by",
+            "created_at",
+            "updated_at",
+        }
+
+        remedy_optional_columns = {
+            "qualifier",
+            "limitations",
+            "evidence_notes",
+            "reviewed_by",
+            "review_notes",
+            "reviewed_at",
+            "retired_at",
+        }
+
+        for column_name in remedy_required_columns:
+            assert remedy_column_details[column_name]["nullable"] is False
+
+        for column_name in remedy_optional_columns:
+            assert remedy_column_details[column_name]["nullable"] is True
+
+        # Verify primary key.
+
+        remedy_primary_key = inspector.get_pk_constraint("symptom_remedies")
+
+        assert remedy_primary_key["constrained_columns"] == ["id"]
+
+        # Verify foreign keys.
+
+        remedy_foreign_keys = inspector.get_foreign_keys("symptom_remedies")
+
+        assert any(
+            fk["referred_table"] == "symptoms"
+            and fk["constrained_columns"] == ["symptom_id"]
+            and fk["referred_columns"] == ["concept_id"]
+            and fk["options"].get("ondelete") == "RESTRICT"
+            for fk in remedy_foreign_keys
+        )
+
+        assert any(
+            fk["referred_table"] == "remedies"
+            and fk["constrained_columns"] == ["remedy_id"]
+            and fk["referred_columns"] == ["concept_id"]
+            and fk["options"].get("ondelete") == "RESTRICT"
+            for fk in remedy_foreign_keys
+        )
+
+        # Verify duplicate prevention.
+
+        remedy_unique_constraints = inspector.get_unique_constraints("symptom_remedies")
+
+        assert any(
+            constraint["name"] == "uq_symptom_remedies_pair_type"
+            and set(constraint["column_names"])
+            == {
+                "symptom_id",
+                "remedy_id",
+                "relationship_type",
+            }
+            for constraint in remedy_unique_constraints
+        )
+
+        # Verify relationship check constraints.
+
+        remedy_checks = {
+            constraint["name"]
+            for constraint in inspector.get_check_constraints("symptom_remedies")
+        }
+
+        assert {
+            "ck_symptom_remedies_relationship_type",
+            "ck_symptom_remedies_relationship_direction",
+            "ck_symptom_remedies_relationship_status",
+            "ck_symptom_remedies_relationship_version",
+            "ck_symptom_remedies_relationship_context",
+            "ck_symptom_remedies_relationship_source",
+            "ck_symptom_remedies_relationship_limitations",
+            "ck_symptom_remedies_relationship_approval",
+        } <= remedy_checks
+
+        # Verify relationship indexes.
+
+        remedy_indexes = {
+            index["name"]: index["column_names"]
+            for index in inspector.get_indexes("symptom_remedies")
+        }
+
+        assert remedy_indexes["ix_symptom_remedies_symptom_status"] == [
+            "symptom_id",
+            "status",
+        ]
+
+        assert remedy_indexes["ix_symptom_remedies_remedy_status"] == [
+            "remedy_id",
+            "status",
+        ]
+
+        assert remedy_indexes["ix_symptom_remedies_status"] == ["status"]
+
+        assert remedy_indexes["ix_symptom_remedies_type_status"] == [
+            "relationship_type",
+            "status",
+        ]
+
+        # Verify current migration revision.
+
+        with engine.connect() as connection:
+            version = connection.execute(
+                text("SELECT version_num FROM alembic_version")
+            ).scalar_one()
+
+        assert version == "0010"
+
+        # Downgrade Phase 15 -> Phase 14.
+
+        command.downgrade(migration_config, "0009")
+
+        remaining_tables = set(inspect(engine).get_table_names())
+
+        assert "symptom_products" not in remaining_tables
+        assert "symptom_remedies" not in remaining_tables
+        assert remaining_tables == previous_tables
+
+        assert {
+            "medical_concepts",
+            "concept_aliases",
+            "health_issues",
+            "symptoms",
+            "products",
+            "remedies",
+            "ingredients",
+            "disease_symptoms",
+            "health_issue_products",
+            "health_issue_remedies",
+            "audit_events",
+        } <= remaining_tables
+
+        with engine.connect() as connection:
+            version = connection.execute(
+                text("SELECT version_num FROM alembic_version")
+            ).scalar_one()
+
+        assert version == "0009"
+
+        # Verify Phase 15 can be upgraded again.
+
+        command.upgrade(migration_config, "0010")
+
+        upgraded_tables = set(inspect(engine).get_table_names())
+
+        assert "symptom_products" in upgraded_tables
+        assert "symptom_remedies" in upgraded_tables
+
+        assert upgraded_tables == previous_tables | {
+            "symptom_products",
+            "symptom_remedies",
+        }
+
+        with engine.connect() as connection:
+            version = connection.execute(
+                text("SELECT version_num FROM alembic_version")
+            ).scalar_one()
+
+        assert version == "0010"
+
+    finally:
+        engine.dispose()
+
+
+# ============================================
+# TEST 32 - PHASE 15 POSTGRESQL SQL
+# ============================================
+
+
+def test_phase15_postgresql_sql_compiles_offline(
+    migration_config: Config, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """
+    Compile Phase 15 PostgreSQL migration SQL
+    without connecting to a live database.
+    """
+
+    output = StringIO()
+    migration_config.output_buffer = output
+
+    settings = SimpleNamespace(
+        DATABASE_URL="postgresql+psycopg://test:test@localhost/test",
+        DB_CONNECT_TIMEOUT=5,
+    )
+
+    monkeypatch.setattr(
+        "app.core.config.get_settings",
+        lambda: settings,
+    )
+
+    command.upgrade(migration_config, "0009:0010", sql=True)
+
+    sql = output.getvalue()
+
+    # Verify relationship tables.
+
+    assert "CREATE TABLE symptom_products" in sql
+    assert "CREATE TABLE symptom_remedies" in sql
+
+    # Verify foreign key references.
+
+    assert "REFERENCES symptoms" in sql
+    assert "REFERENCES products" in sql
+    assert "REFERENCES remedies" in sql
+    assert "ON DELETE RESTRICT" in sql
+
+    # Verify symptom product relationship semantics.
+
+    assert "intended_use" in sql
+    assert "conditional" in sql
+    assert "not_recommended" in sql
+
+    # Verify symptom remedy relationship semantics.
+
+    assert "helps" in sql
+    assert "avoid" in sql
+    assert "caution" in sql
+
+    # Verify relationship context and evidence.
+
+    assert "qualifier" in sql
+    assert "applicability" in sql
+    assert "limitations" in sql
+    assert "source_reference" in sql
+    assert "evidence_notes" in sql
+
+    # Verify product-specific clinical scope.
+
+    assert "region" in sql
+    assert "formulation" in sql
+
+    # Verify review and versioning metadata.
+
+    assert "version" in sql
+    assert "reviewed_by" in sql
+    assert "review_notes" in sql
+    assert "reviewed_at" in sql
+
+    # Verify symptom product relationship constraints.
+
+    assert "uq_symptom_products_pair_scope" in sql
+    assert "ck_symptom_products_relationship_type" in sql
+    assert "ck_symptom_products_relationship_direction" in sql
+    assert "ck_symptom_products_relationship_status" in sql
+    assert "ck_symptom_products_relationship_version" in sql
+    assert "ck_symptom_products_relationship_intended_use" in sql
+    assert "ck_symptom_products_relationship_region" in sql
+    assert "ck_symptom_products_relationship_formulation" in sql
+    assert "ck_symptom_products_relationship_context" in sql
+    assert "ck_symptom_products_relationship_source" in sql
+    assert "ck_symptom_products_relationship_limitations" in sql
+    assert "ck_symptom_products_relationship_approval" in sql
+
+    # Verify symptom remedy relationship constraints.
+
+    assert "uq_symptom_remedies_pair_type" in sql
+    assert "ck_symptom_remedies_relationship_type" in sql
+    assert "ck_symptom_remedies_relationship_direction" in sql
+    assert "ck_symptom_remedies_relationship_status" in sql
+    assert "ck_symptom_remedies_relationship_version" in sql
+    assert "ck_symptom_remedies_relationship_context" in sql
+    assert "ck_symptom_remedies_relationship_source" in sql
+    assert "ck_symptom_remedies_relationship_limitations" in sql
+    assert "ck_symptom_remedies_relationship_approval" in sql
+
+    # Verify symptom product relationship indexes.
+
+    assert "ix_symptom_products_symptom_status" in sql
+    assert "ix_symptom_products_product_status" in sql
+    assert "ix_symptom_products_status" in sql
+    assert "ix_symptom_products_type_status" in sql
+
+    # Verify symptom remedy relationship indexes.
+
+    assert "ix_symptom_remedies_symptom_status" in sql
+    assert "ix_symptom_remedies_remedy_status" in sql
+    assert "ix_symptom_remedies_status" in sql
+    assert "ix_symptom_remedies_type_status" in sql

@@ -12,6 +12,8 @@ from app.models.admin.relationships import (
     HealthIssueProduct,
     HealthIssueRemedy,
     HealthIssueSymptom,
+    SymptomProduct,
+    SymptomRemedy,
 )
 
 
@@ -582,3 +584,362 @@ def list_approved_remedy_relationships(
             )
         ).all()
     )
+
+
+# ============================================
+# PHASE 15 - SYMPTOM RELATIONSHIPS
+# ============================================
+
+
+def symptom_relationship_models(kind: str):
+    """Resolve the association model and catalog endpoint."""
+
+    if kind == "product":
+        return SymptomProduct, Product, "product"
+
+    if kind == "remedy":
+        return SymptomRemedy, Remedy, "remedy"
+
+    raise ValueError("Unsupported symptom relationship kind.")
+
+
+def symptom_relationship_statement(kind: str):
+    """Base query with linked symptom and catalog metadata."""
+
+    model, target, attribute = symptom_relationship_models(kind)
+
+    return select(model).options(
+        selectinload(model.symptom).selectinload(Symptom.concept),
+        selectinload(getattr(model, attribute)).selectinload(target.concept),
+    )
+
+
+# ============================================
+# GET SINGLE RELATIONSHIP
+# ============================================
+
+
+def get_symptom_relationship(
+    db: Session,
+    *,
+    kind: str,
+    relationship_id: uuid.UUID,
+    lock: bool = False,
+) -> SymptomProduct | SymptomRemedy | None:
+    model, _, _ = symptom_relationship_models(kind)
+
+    statement = symptom_relationship_statement(kind).where(model.id == relationship_id)
+
+    if lock:
+        statement = statement.with_for_update().execution_options(
+            populate_existing=True
+        )
+
+    return db.scalar(statement)
+
+
+# ============================================
+# DUPLICATE DETECTION
+# ============================================
+
+
+def find_duplicate_symptom_relationship(
+    db: Session,
+    *,
+    kind: str,
+    symptom_id: uuid.UUID,
+    target_id: uuid.UUID,
+    relationship_type: str,
+    region: str | None = None,
+    formulation: str | None = None,
+    exclude_id: uuid.UUID | None = None,
+):
+    model, _, attribute = symptom_relationship_models(kind)
+
+    statement = select(model).where(
+        model.symptom_id == symptom_id,
+        getattr(model, f"{attribute}_id") == target_id,
+        model.relationship_type == relationship_type,
+    )
+
+    if kind == "product":
+        statement = statement.where(
+            model.region == region,
+            model.formulation == formulation,
+        )
+
+    if exclude_id is not None:
+        statement = statement.where(model.id != exclude_id)
+
+    return db.scalar(statement)
+
+
+# ============================================
+# ADMINISTRATIVE RELATIONSHIP LIST
+# ============================================
+
+
+def list_symptom_relationships(
+    db: Session,
+    *,
+    kind: str,
+    page: int = 1,
+    page_size: int = 20,
+    query: str | None = None,
+    relationship_status: str | None = None,
+    relationship_type: str | None = None,
+    symptom_id: uuid.UUID | None = None,
+    target_id: uuid.UUID | None = None,
+    published_only: bool = False,
+):
+    """Browse associations in either direction."""
+
+    model, target, attribute = symptom_relationship_models(kind)
+
+    symptom_concept = aliased(MedicalConcept)
+
+    target_concept = aliased(MedicalConcept)
+
+    statement = (
+        symptom_relationship_statement(kind)
+        .join(
+            symptom_concept,
+            symptom_concept.id == model.symptom_id,
+        )
+        .join(
+            target_concept,
+            target_concept.id == getattr(model, f"{attribute}_id"),
+        )
+    )
+
+    if published_only:
+        statement = (
+            statement.join(Symptom, Symptom.concept_id == model.symptom_id)
+            .join(target, target.concept_id == getattr(model, f"{attribute}_id"))
+            .where(
+                model.status == "approved",
+                model.reviewed_by.is_not(None),
+                model.reviewed_at.is_not(None),
+                Symptom.status == "approved",
+                target.status == "approved",
+                symptom_concept.status == "approved",
+                target_concept.status == "approved",
+                symptom_concept.kind == "symptom",
+                target_concept.kind == kind,
+            )
+        )
+
+    if relationship_status:
+        statement = statement.where(model.status == relationship_status)
+
+    if relationship_type:
+        statement = statement.where(model.relationship_type == relationship_type)
+
+    if symptom_id is not None:
+        statement = statement.where(model.symptom_id == symptom_id)
+
+    if target_id is not None:
+        statement = statement.where(getattr(model, f"{attribute}_id") == target_id)
+
+    if query and query.strip():
+        term = query.strip()
+
+        statement = statement.where(
+            or_(
+                symptom_concept.canonical_name.icontains(
+                    term,
+                    autoescape=True,
+                ),
+                target_concept.canonical_name.icontains(
+                    term,
+                    autoescape=True,
+                ),
+            )
+        )
+
+    total = (
+        db.scalar(select(func.count()).select_from(statement.order_by(None).subquery()))
+        or 0
+    )
+
+    statement = (
+        statement.order_by(
+            symptom_concept.canonical_name,
+            target_concept.canonical_name,
+            model.id,
+        )
+        .offset((page - 1) * page_size)
+        .limit(page_size)
+    )
+
+    items = list(db.scalars(statement).all())
+
+    return items, total
+
+
+# ============================================
+# APPROVED RELATIONSHIPS
+# ============================================
+
+
+def approved_symptom_relationship_statement(kind: str):
+    """Exclude unapproved or retired associations and endpoints."""
+
+    model, target, attribute = symptom_relationship_models(kind)
+
+    symptom_concept = aliased(MedicalConcept)
+
+    target_concept = aliased(MedicalConcept)
+
+    return (
+        symptom_relationship_statement(kind)
+        .join(
+            Symptom,
+            Symptom.concept_id == model.symptom_id,
+        )
+        .join(
+            target,
+            target.concept_id == getattr(model, f"{attribute}_id"),
+        )
+        .join(
+            symptom_concept,
+            symptom_concept.id == Symptom.concept_id,
+        )
+        .join(
+            target_concept,
+            target_concept.id == target.concept_id,
+        )
+        .where(
+            model.status == "approved",
+            model.reviewed_by.is_not(None),
+            model.reviewed_at.is_not(None),
+            Symptom.status == "approved",
+            target.status == "approved",
+            symptom_concept.status == "approved",
+            target_concept.status == "approved",
+            symptom_concept.kind == "symptom",
+            target_concept.kind == kind,
+        )
+        .order_by(
+            symptom_concept.canonical_name,
+            target_concept.canonical_name,
+            model.id,
+        )
+    )
+
+
+def list_approved_symptom_products(
+    db: Session,
+    *,
+    symptom_id: uuid.UUID | None = None,
+    product_id: uuid.UUID | None = None,
+) -> list[SymptomProduct]:
+    """Return reviewed product links, not treatment recommendations."""
+
+    statement = approved_symptom_relationship_statement("product")
+
+    if symptom_id is not None:
+        statement = statement.where(SymptomProduct.symptom_id == symptom_id)
+
+    if product_id is not None:
+        statement = statement.where(SymptomProduct.product_id == product_id)
+
+    return list(db.scalars(statement).all())
+
+
+def list_approved_symptom_remedies(
+    db: Session,
+    *,
+    symptom_id: uuid.UUID | None = None,
+    remedy_id: uuid.UUID | None = None,
+) -> list[SymptomRemedy]:
+    """Return reviewed remedy links, not treatment recommendations."""
+
+    statement = approved_symptom_relationship_statement("remedy")
+
+    if symptom_id is not None:
+        statement = statement.where(SymptomRemedy.symptom_id == symptom_id)
+
+    if remedy_id is not None:
+        statement = statement.where(SymptomRemedy.remedy_id == remedy_id)
+
+    return list(db.scalars(statement).all())
+
+
+# ============================================
+# NEGATIVE PRODUCT CONSTRAINTS
+# ============================================
+
+
+def list_symptom_product_negative_constraints(
+    db: Session,
+    *,
+    symptom_id: uuid.UUID,
+    product_id: uuid.UUID | None = None,
+) -> list[SymptomProduct]:
+    """Retrieve reviewed product restrictions for safety checking."""
+
+    statement = symptom_relationship_statement("product").where(
+        SymptomProduct.symptom_id == symptom_id,
+        SymptomProduct.status == "approved",
+        SymptomProduct.reviewed_by.is_not(None),
+        SymptomProduct.reviewed_at.is_not(None),
+        SymptomProduct.relationship_type.in_(("conditional", "not_recommended")),
+    )
+
+    if product_id is not None:
+        statement = statement.where(SymptomProduct.product_id == product_id)
+
+    return list(db.scalars(statement).all())
+
+
+# ============================================
+# CONFLICT DETECTION
+# ============================================
+
+
+def find_conflicting_symptom_relationships(
+    db: Session,
+    *,
+    kind: str,
+    relationship,
+    approved_only: bool = False,
+):
+    """Find potentially contradictory clinical assertions."""
+
+    model, _, attribute = symptom_relationship_models(kind)
+
+    target_id = getattr(
+        relationship,
+        f"{attribute}_id",
+    )
+
+    if kind == "product":
+        positive_type = "intended_use"
+        negative_type = "not_recommended"
+
+    else:
+        positive_type = "helps"
+        negative_type = "avoid"
+
+    if relationship.relationship_type == positive_type:
+        opposing_types = (negative_type,)
+
+    elif relationship.relationship_type == negative_type:
+        opposing_types = (positive_type,)
+
+    else:
+        return []
+
+    statement = select(model).where(
+        model.id != relationship.id,
+        model.symptom_id == relationship.symptom_id,
+        getattr(model, f"{attribute}_id") == target_id,
+        model.relationship_type.in_(opposing_types),
+        model.status != "retired",
+    )
+
+    if approved_only:
+        statement = statement.where(model.status == "approved")
+
+    return list(db.scalars(statement).all())

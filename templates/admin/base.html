@@ -378,6 +378,17 @@
                     <span>Health Issue Remedies</span>
                 </a>
 
+                <a href="{{ url_for('admin_symptom_products') }}"
+                   class="nav-link {% if active_page == 'symptom-products' %}active{% endif %}"
+                   {% if active_page == 'symptom-products' %}aria-current="page"{% endif %}>
+                    <span aria-hidden="true">⌁</span><span>Symptom Products</span>
+                </a>
+                <a href="{{ url_for('admin_symptom_remedies') }}"
+                   class="nav-link {% if active_page == 'symptom-remedies' %}active{% endif %}"
+                   {% if active_page == 'symptom-remedies' %}aria-current="page"{% endif %}>
+                    <span aria-hidden="true">⌁</span><span>Symptom Remedies</span>
+                </a>
+
                 <!-- ==================================
                      EVIDENCE AND SAFETY
                      ================================== -->

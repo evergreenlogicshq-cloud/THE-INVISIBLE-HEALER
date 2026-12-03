@@ -1,0 +1,11 @@
+{% extends "admin/relationships/symptom_relationships.html" %}
+
+{% set relationship_kind = "product" %}
+
+{% set relationship_title = "Symptom Products" %}
+
+{% set relationship_types = [
+    "intended_use",
+    "conditional",
+    "not_recommended"
+] %}

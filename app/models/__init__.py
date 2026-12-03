@@ -19,6 +19,8 @@ from app.models.admin import (
     Product,
     Remedy,
     Symptom,
+    SymptomProduct,
+    SymptomRemedy,
 )
 
 __all__ = [
@@ -36,4 +38,6 @@ __all__ = [
     "Product",
     "Remedy",
     "Symptom",
+    "SymptomProduct",
+    "SymptomRemedy",
 ]

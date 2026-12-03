@@ -2241,3 +2241,16 @@ a.nav-link:hover {
 #remedy-relationships dialog { width: min(760px, 92vw); max-height: 90vh; overflow: auto; margin: auto; padding: 1.5rem; border: 1px solid #e2e8f0; border-radius: 0.75rem; }
 #remedy-relationships dialog::backdrop { background: rgba(15, 23, 42, 0.65); }
 #remedy-relationships [hidden] { display: none !important; }
+
+/* Phase 15 symptom relationship management */
+#symptom-relationships { display: grid; gap: 1.25rem; }
+#symptom-relationships .page-header { display: flex; justify-content: space-between; gap: 1rem; }
+#symptom-relationships .card { padding: 1.5rem; background: #fff; border: 1px solid #e2e8f0; border-radius: 0.75rem; }
+#symptom-relationships .table-responsive { overflow-x: auto; }
+#symptom-relationships table { width: 100%; border-collapse: collapse; }
+#symptom-relationships th, #symptom-relationships td { padding: 0.75rem; border-bottom: 1px solid #e2e8f0; text-align: left; }
+#symptom-relationships label { display: block; margin-bottom: 0.4rem; }
+#symptom-relationships input, #symptom-relationships select, #symptom-relationships textarea { width: 100%; padding: 0.65rem; border: 1px solid #cbd5e1; border-radius: 0.4rem; font: inherit; }
+#symptom-relationships dialog { width: min(760px, 92vw); max-height: 90vh; overflow: auto; margin: auto; padding: 1.5rem; border: 1px solid #e2e8f0; border-radius: 0.75rem; }
+#symptom-relationships dialog::backdrop { background: rgba(15, 23, 42, 0.65); }
+#symptom-relationships [hidden] { display: none !important; }

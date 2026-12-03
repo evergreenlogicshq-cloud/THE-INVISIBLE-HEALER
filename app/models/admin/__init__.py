@@ -13,6 +13,8 @@ from app.models.admin.relationships import (
     HealthIssueProduct,
     HealthIssueRemedy,
     HealthIssueSymptom,
+    SymptomProduct,
+    SymptomRemedy,
 )
 
 __all__ = [
@@ -30,4 +32,6 @@ __all__ = [
     "Product",
     "Remedy",
     "Symptom",
+    "SymptomProduct",
+    "SymptomRemedy",
 ]
