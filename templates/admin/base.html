@@ -1,3 +1,4 @@
+
 <!DOCTYPE html>
 <html lang="en">
 
@@ -58,6 +59,15 @@
     >
         Skip to main content
     </a>
+
+    {% set is_formulation_page = (
+        active_page == 'product-formulations'
+        or (
+            active_page == 'products'
+            and product_id is defined
+            and product_id
+        )
+    ) %}
 
     <div class="admin-layout">
 
@@ -152,8 +162,12 @@
 
                     Medical Concepts management is active.
 
-                    Supports canonical medical names, aliases,
-                    taxonomy types, search and soft retirement.
+                    Supports:
+                    - Canonical medical names
+                    - Medical concept aliases
+                    - Taxonomy types
+                    - Search
+                    - Soft retirement
 
                     Authentication and permissions are enforced
                     by the backend DoctorAdminDependency.
@@ -244,14 +258,19 @@
                     - Soft retirement
                     - Transactional audit logging
 
+                    PHASE 16 INTEGRATION
+
+                    Products now support independently versioned
+                    ingredient formulations.
+
                     Product existence does not establish
                     clinical efficacy or safety.
                 -->
 
                 <a
                     href="{{ url_for('admin_products') }}"
-                    class="nav-link {% if active_page == 'products' %}active{% endif %}"
-                    {% if active_page == 'products' %}
+                    class="nav-link {% if active_page == 'products' and not is_formulation_page %}active{% endif %}"
+                    {% if active_page == 'products' and not is_formulation_page %}
                         aria-current="page"
                     {% endif %}
                 >
@@ -299,6 +318,14 @@
                     - Clinical review and approval
                     - Soft retirement
                     - Transactional audit logging
+
+                    PHASE 16 INTEGRATION
+
+                    Ingredient catalog records provide stable
+                    ingredient identities for product formulations.
+
+                    General ingredient reference amounts must not
+                    be substituted for unknown formulation amounts.
                 -->
 
                 <a
@@ -360,33 +387,191 @@
                     <span>Health Issue Symptoms</span>
                 </a>
 
+                <!--
+                    PHASE 13 - HEALTH ISSUE PRODUCTS
+
+                    Health Issue Product relationship
+                    management is active.
+
+                    Supports:
+                    - Existing health issue selection
+                    - Existing product selection
+                    - Intended use
+                    - Typed relationship semantics
+                    - Conditional applicability
+                    - Negative recommendation constraints
+                    - Source references and evidence notes
+                    - Clinical review and approval
+                    - Approved relationship filtering
+                    - Soft retirement
+                    - Transactional audit logging
+
+                    A product relationship alone does not
+                    authorize a clinical recommendation.
+                -->
+
                 <a
                     href="{{ url_for('admin_health_issue_products') }}"
                     class="nav-link {% if active_page == 'health-issue-products' %}active{% endif %}"
-                    {% if active_page == 'health-issue-products' %}aria-current="page"{% endif %}
+                    {% if active_page == 'health-issue-products' %}
+                        aria-current="page"
+                    {% endif %}
                 >
                     <span aria-hidden="true">⌁</span>
                     <span>Health Issue Products</span>
                 </a>
 
+                <!--
+                    PHASE 14 - HEALTH ISSUE REMEDIES
+
+                    Health Issue Remedy relationship
+                    management is active.
+
+                    Supports:
+                    - Existing health issue selection
+                    - Existing remedy selection
+                    - Typed relationship semantics
+                    - Helps, avoid and caution semantics
+                    - Clinical applicability
+                    - Source references and evidence notes
+                    - Clinical review and approval
+                    - Approved relationship filtering
+                    - Soft retirement
+                    - Transactional audit logging
+
+                    Remedy relationships require appropriate
+                    clinical context and safety assessment.
+                -->
+
                 <a
                     href="{{ url_for('admin_health_issue_remedies') }}"
                     class="nav-link {% if active_page == 'health-issue-remedies' %}active{% endif %}"
-                    {% if active_page == 'health-issue-remedies' %}aria-current="page"{% endif %}
+                    {% if active_page == 'health-issue-remedies' %}
+                        aria-current="page"
+                    {% endif %}
                 >
                     <span aria-hidden="true">⌁</span>
                     <span>Health Issue Remedies</span>
                 </a>
 
-                <a href="{{ url_for('admin_symptom_products') }}"
-                   class="nav-link {% if active_page == 'symptom-products' %}active{% endif %}"
-                   {% if active_page == 'symptom-products' %}aria-current="page"{% endif %}>
-                    <span aria-hidden="true">⌁</span><span>Symptom Products</span>
+                <!--
+                    PHASE 15 - SYMPTOM PRODUCTS
+
+                    Symptom Product relationship
+                    management is active.
+
+                    Supports:
+                    - Existing symptom selection
+                    - Existing product selection
+                    - Typed relationship semantics
+                    - Clinical qualifiers
+                    - Applicability and limitations
+                    - Source references
+                    - Clinical review and approval
+                    - Approved relationship filtering
+                    - Reciprocal relationship browsing
+                    - Transactional audit logging
+
+                    A symptom product relationship must never
+                    bypass medication interaction checks.
+                -->
+
+                <a
+                    href="{{ url_for('admin_symptom_products') }}"
+                    class="nav-link {% if active_page == 'symptom-products' %}active{% endif %}"
+                    {% if active_page == 'symptom-products' %}
+                        aria-current="page"
+                    {% endif %}
+                >
+                    <span aria-hidden="true">⌁</span>
+                    <span>Symptom Products</span>
                 </a>
-                <a href="{{ url_for('admin_symptom_remedies') }}"
-                   class="nav-link {% if active_page == 'symptom-remedies' %}active{% endif %}"
-                   {% if active_page == 'symptom-remedies' %}aria-current="page"{% endif %}>
-                    <span aria-hidden="true">⌁</span><span>Symptom Remedies</span>
+
+                <!--
+                    PHASE 15 - SYMPTOM REMEDIES
+
+                    Symptom Remedy relationship
+                    management is active.
+
+                    Supports:
+                    - Existing symptom selection
+                    - Existing remedy selection
+                    - Typed relationship semantics
+                    - Clinical qualifiers
+                    - Applicability and limitations
+                    - Source references
+                    - Clinical review and approval
+                    - Approved relationship filtering
+                    - Reciprocal relationship browsing
+                    - Transactional audit logging
+
+                    Clinical applicability and safety must
+                    be evaluated before recommending remedies.
+                -->
+
+                <a
+                    href="{{ url_for('admin_symptom_remedies') }}"
+                    class="nav-link {% if active_page == 'symptom-remedies' %}active{% endif %}"
+                    {% if active_page == 'symptom-remedies' %}
+                        aria-current="page"
+                    {% endif %}
+                >
+                    <span aria-hidden="true">⌁</span>
+                    <span>Symptom Remedies</span>
+                </a>
+
+                <!-- ==================================
+                     PHASE 16 - PRODUCT FORMULATIONS
+                     ================================== -->
+
+                <!--
+                    Product Ingredient Formulation management
+                    is active.
+
+                    Supports:
+                    - Existing product selection
+                    - Existing ingredient selection
+                    - Product ingredient associations
+                    - Exact Decimal ingredient amounts
+                    - Validated measurement units
+                    - Explicit serving amounts and serving units
+                    - Explicit serving basis
+                    - Medicinal and non-medicinal ingredients
+                    - Ingredient preparation information
+                    - Unknown dosage preservation
+                    - Formulation source references
+                    - Formulation version history
+                    - Draft creation and editing
+                    - Optimistic revision checking
+                    - Clinical review and approval
+                    - Immutable approved formulations
+                    - Exact approved-version retrieval
+                    - Transactional audit logging
+
+                    Navigation uses the Products catalog because
+                    the formulation page requires a product UUID.
+
+                    Product-specific endpoint:
+
+                    /admin/products/{product_id}/ingredients
+
+                    An approved formulation establishes reviewed
+                    composition information only.
+
+                    It does not establish clinical efficacy,
+                    contraindication clearance or patient safety.
+                -->
+
+                <a
+                    href="{% if is_formulation_page and product_id is defined and product_id %}{{ url_for('admin_product_formulations', product_id=product_id) }}{% else %}{{ url_for('admin_products') }}{% endif %}"
+                    class="nav-link {% if is_formulation_page %}active{% endif %}"
+                    {% if is_formulation_page %}
+                        aria-current="page"
+                    {% endif %}
+                    title="Select a product to manage its ingredient formulations"
+                >
+                    <span aria-hidden="true">⊞</span>
+                    <span>Product Formulations</span>
                 </a>
 
                 <!-- ==================================
@@ -397,9 +582,28 @@
                     Evidence &amp; Safety
                 </p>
 
-                <!-- PHASE 17 - DOCUMENTS -->
+                <!--
+                    PHASE 17 - DOCUMENT METADATA REGISTRY
 
-                <span class="nav-link nav-disabled">
+                    Reserved for the next implementation phase.
+
+                    Future capabilities:
+                    - Logical document registry
+                    - Immutable document versions
+                    - Source author and publisher metadata
+                    - Edition and jurisdiction
+                    - Effective and review dates
+                    - Document lifecycle status
+                    - Document supersession
+
+                    Navigation remains disabled until the
+                    Phase 17 backend routes are implemented.
+                -->
+
+                <span
+                    class="nav-link nav-disabled"
+                    aria-disabled="true"
+                >
                     <span aria-hidden="true">▤</span>
                     <span>Documents</span>
                     <small>17</small>
@@ -407,7 +611,10 @@
 
                 <!-- PHASE 21 - PROTOCOLS AND SAFETY -->
 
-                <span class="nav-link nav-disabled">
+                <span
+                    class="nav-link nav-disabled"
+                    aria-disabled="true"
+                >
                     <span aria-hidden="true">⬡</span>
                     <span>Protocols &amp; Safety</span>
                     <small>21</small>
@@ -445,7 +652,15 @@
                     <span>Doctor Administrators</span>
                 </a>
 
-                <!-- PHASE 08 - AUDIT TRAIL -->
+                <!--
+                    PHASE 08 - AUDIT TRAIL
+
+                    Audit Trail provides attributable records
+                    of administrative operations.
+
+                    Phase 16 formulation operations are also
+                    recorded transactionally by the backend.
+                -->
 
                 <a
                     href="{{ url_for('admin_audit') }}"
@@ -514,6 +729,16 @@
                         <span>Administration</span>
 
                         <span aria-hidden="true">/</span>
+
+                        {% if is_formulation_page %}
+
+                            <a href="{{ url_for('admin_products') }}">
+                                Products
+                            </a>
+
+                            <span aria-hidden="true">/</span>
+
+                        {% endif %}
 
                         <strong>
                             {{ page_title | default('Dashboard') }}
@@ -680,6 +905,26 @@
 
         Phase 12:
         Health Issue Symptom Relationships JavaScript.
+
+        Phase 13:
+        Health Issue Product Relationships JavaScript.
+
+        Phase 14:
+        Health Issue Remedy Relationships JavaScript.
+
+        Phase 15:
+        Symptom Product and Symptom Remedy
+        Relationships JavaScript modules.
+
+        Phase 16:
+        Product Ingredient Formulation JavaScript.
+
+        Formulation module:
+
+        static/js/medical_concepts/catalog_entities/formulations.js
+
+        The formulation JavaScript is loaded only on the
+        product formulation management page.
 
         Child templates can load their own scripts
         using this block.

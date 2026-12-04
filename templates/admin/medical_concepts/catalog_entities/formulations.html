@@ -1,0 +1,386 @@
+{% extends "admin/base.html" %}
+
+{% block content %}
+
+<section
+    id="formulation-manager"
+    class="catalog-manager"
+    data-product-id="{{ product_id }}"
+    data-csrf-token="{{ csrf_token }}"
+>
+
+    <header class="catalog-header">
+
+        <div>
+            <a href="/admin/products">
+                &larr; Back to Products
+            </a>
+
+            <h1>Product Formulations</h1>
+
+            <p>{{ product_name }}</p>
+        </div>
+
+        <span>Phase 16</span>
+
+    </header>
+
+    <div class="catalog-notice">
+
+        Formulation approval confirms reviewed formulation
+        information only. It does not establish clinical efficacy
+        or patient-specific safety.
+
+        Unknown ingredient amounts must remain unknown.
+
+    </div>
+
+    <noscript>
+        JavaScript is required to manage formulations.
+    </noscript>
+
+    <p
+        id="formulation-feedback"
+        role="status"
+        aria-live="polite"
+        hidden
+    ></p>
+
+    <!-- FORMULATION HISTORY -->
+
+    <section class="catalog-panel">
+
+        <h2>Formulation History</h2>
+
+        <button
+            type="button"
+            id="new-formulation"
+            class="catalog-button"
+            disabled
+        >
+            Create Formulation Version
+        </button>
+
+        <div id="formulation-history">
+
+            <p>Loading formulation versions...</p>
+
+        </div>
+
+    </section>
+
+    <!-- FORMULATION EDITOR -->
+
+    <section
+        class="catalog-panel"
+        id="formulation-editor"
+        hidden
+    >
+
+        <h2 id="formulation-editor-title">
+            Formulation Draft
+        </h2>
+
+        <form id="formulation-form">
+
+            <div class="catalog-grid">
+
+                <label class="clinical-field">
+
+                    Serving Amount
+
+                    <input
+                        type="text"
+                        name="serving_amount"
+                        inputmode="decimal"
+                        placeholder="1"
+                        required
+                    >
+
+                </label>
+
+                <label class="clinical-field">
+
+                    Serving Unit
+
+                    <select name="serving_unit" required>
+
+                        {% for unit in [
+                            'capsule', 'tablet', 'scoop',
+                            'drop', 'packet', 'serving',
+                            'g', 'mg', 'mL', 'L'
+                        ] %}
+
+                        <option value="{{ unit }}">
+                            {{ unit }}
+                        </option>
+
+                        {% endfor %}
+
+                    </select>
+
+                </label>
+
+                <label class="clinical-field">
+
+                    Serving Basis
+
+                    <input
+                        type="text"
+                        name="serving_basis"
+                        maxlength="200"
+                        placeholder="Per capsule"
+                        required
+                    >
+
+                </label>
+
+                <label class="clinical-field">
+
+                    Source Reference
+
+                    <textarea
+                        name="source_reference"
+                        maxlength="4000"
+                        rows="3"
+                        placeholder="Product label or formulation specification"
+                    ></textarea>
+
+                </label>
+
+            </div>
+
+            <label class="clinical-field">
+
+                Formulation Notes
+
+                <textarea
+                    name="notes"
+                    maxlength="10000"
+                    rows="3"
+                ></textarea>
+
+            </label>
+
+            <!-- INGREDIENT SEARCH -->
+
+            <div id="ingredient-search-panel">
+
+                <h3>Add Product Ingredient</h3>
+
+                <label class="clinical-field">
+
+                    Search Ingredient
+
+                    <input
+                        id="ingredient-search"
+                        type="search"
+                        maxlength="200"
+                        autocomplete="off"
+                        placeholder="Search ingredient catalog"
+                    >
+
+                </label>
+
+                <button
+                    id="ingredient-search-button"
+                    type="button"
+                    class="catalog-button"
+                >
+                    Search
+                </button>
+
+                <label class="clinical-field">
+
+                    Select Ingredient
+
+                    <select id="ingredient-options">
+
+                        <option value="">
+                            Search and select an ingredient
+                        </option>
+
+                    </select>
+
+                </label>
+
+                <button
+                    id="add-formulation-ingredient"
+                    type="button"
+                    class="catalog-button"
+                >
+                    Add Ingredient
+                </button>
+
+            </div>
+
+            <!-- INGREDIENT TABLE -->
+
+            <h3>Product Ingredients</h3>
+
+            <div class="formulation-table-wrapper">
+
+                <table class="formulation-table">
+
+                    <thead>
+
+                        <tr>
+                            <th>Ingredient</th>
+                            <th>Amount</th>
+                            <th>Unit</th>
+                            <th>Role</th>
+                            <th>Preparation</th>
+                            <th>Notes</th>
+                            <th>Action</th>
+                        </tr>
+
+                    </thead>
+
+                    <tbody id="formulation-ingredients">
+                    </tbody>
+
+                </table>
+
+            </div>
+
+            <p>
+                Leave both amount and unit empty when the
+                ingredient quantity is unspecified.
+            </p>
+
+            <div class="formulation-actions">
+
+                <button
+                    type="submit"
+                    id="save-formulation"
+                    class="catalog-button"
+                >
+                    Save Draft
+                </button>
+
+                <button
+                    type="button"
+                    id="close-formulation"
+                    class="catalog-button"
+                >
+                    Close
+                </button>
+
+            </div>
+
+        </form>
+
+    </section>
+
+    <!-- INGREDIENT ROW TEMPLATE -->
+
+    <template id="ingredient-row-template">
+
+        <tr>
+
+            <td data-field="ingredient_name"></td>
+
+            <td>
+                <input
+                    name="amount"
+                    type="text"
+                    inputmode="decimal"
+                    placeholder="Unknown"
+                    aria-label="Ingredient amount"
+                >
+            </td>
+
+            <td>
+                <select
+                    name="unit"
+                    aria-label="Ingredient unit"
+                >
+
+                    <option value="">
+                        Unknown
+                    </option>
+
+                    {% for unit in [
+                        'mcg', 'mg', 'g', 'kg',
+                        'mL', 'L', 'IU', 'CFU'
+                    ] %}
+
+                    <option value="{{ unit }}">
+                        {{ unit }}
+                    </option>
+
+                    {% endfor %}
+
+                </select>
+            </td>
+
+            <td>
+                <select
+                    name="ingredient_role"
+                    aria-label="Ingredient role"
+                >
+
+                    <option value="unspecified">
+                        Unspecified
+                    </option>
+
+                    <option value="medicinal">
+                        Medicinal
+                    </option>
+
+                    <option value="non_medicinal">
+                        Non-medicinal
+                    </option>
+
+                </select>
+            </td>
+
+            <td>
+                <input
+                    name="preparation"
+                    type="text"
+                    maxlength="250"
+                    aria-label="Ingredient preparation"
+                    placeholder="Extract, powder, etc."
+                >
+            </td>
+
+            <td>
+                <input
+                    name="notes"
+                    type="text"
+                    maxlength="4000"
+                    aria-label="Ingredient notes"
+                >
+            </td>
+
+            <td>
+                <button
+                    type="button"
+                    data-action="remove"
+                    class="catalog-button"
+                >
+                    Remove
+                </button>
+            </td>
+
+        </tr>
+
+    </template>
+
+</section>
+
+{% endblock %}
+
+
+{% block extra_js %}
+
+<script
+    src="{{ url_for(
+        'static',
+        path='js/medical_concepts/catalog_entities/formulations.js'
+    ) }}"
+    defer
+></script>
+
+{% endblock %}
