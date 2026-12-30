@@ -582,32 +582,14 @@
                     Evidence &amp; Safety
                 </p>
 
-                <!--
-                    PHASE 17 - DOCUMENT METADATA REGISTRY
-
-                    Reserved for the next implementation phase.
-
-                    Future capabilities:
-                    - Logical document registry
-                    - Immutable document versions
-                    - Source author and publisher metadata
-                    - Edition and jurisdiction
-                    - Effective and review dates
-                    - Document lifecycle status
-                    - Document supersession
-
-                    Navigation remains disabled until the
-                    Phase 17 backend routes are implemented.
-                -->
-
-                <span
-                    class="nav-link nav-disabled"
-                    aria-disabled="true"
+                <a
+                    href="{{ url_for('admin_documents') }}"
+                    class="nav-link {% if active_page == 'documents' %}active{% endif %}"
+                    {% if active_page == 'documents' %}aria-current="page"{% endif %}
                 >
                     <span aria-hidden="true">▤</span>
                     <span>Documents</span>
-                    <small>17</small>
-                </span>
+                </a>
 
                 <!-- PHASE 21 - PROTOCOLS AND SAFETY -->
 

@@ -1,6 +1,6 @@
 """
 The Invisible Healer
-Phases 04-16 - Alembic Migration Tests
+Phases 04-17 - Alembic Migration Tests
 
 Purpose:
     Verify migration history and database schema
@@ -19,6 +19,7 @@ Tests:
     - Phase 14 health issue remedy relationships.
     - Phase 15 symptom product and remedy relationships.
     - Phase 16 product ingredient formulations.
+    - Phase 17 document metadata registry.
     - Single migration head.
     - ORM metadata registration.
     - Database constraints and indexes.
@@ -53,7 +54,7 @@ from app.db.base import Base
 
 PROJECT_ROOT = Path(__file__).resolve().parents[2]
 
-CURRENT_HEAD = "0011"
+CURRENT_HEAD = "0012"
 
 AUTH_TABLES = {
     "admin_users",
@@ -85,6 +86,11 @@ FORMULATION_TABLES = {
     "product_ingredients",
 }
 
+DOCUMENT_TABLES = {
+    "documents",
+    "document_versions",
+}
+
 EXPECTED_TABLES = (
     AUTH_TABLES
     | {
@@ -96,6 +102,7 @@ EXPECTED_TABLES = (
     | CATALOG_TABLES
     | RELATIONSHIP_TABLES
     | FORMULATION_TABLES
+    | DOCUMENT_TABLES
 )
 
 
@@ -2353,7 +2360,9 @@ def test_phase16_upgrade_and_downgrade(
         # All previous clinical entities,
         # catalog entities and relationships remain.
 
-        assert (EXPECTED_TABLES - FORMULATION_TABLES) <= remaining_tables
+        assert (
+            EXPECTED_TABLES - FORMULATION_TABLES - DOCUMENT_TABLES
+        ) <= remaining_tables
 
         assert_database_revision(
             engine,
@@ -2560,6 +2569,7 @@ def test_phase16_complete_migration_chain(
     script = ScriptDirectory.from_config(migration_config)
 
     expected_revisions = [
+        "0012",
         "0011",
         "0010",
         "0009",
@@ -2577,7 +2587,7 @@ def test_phase16_complete_migration_chain(
 
     assert actual_revisions == expected_revisions
 
-    assert script.get_heads() == ["0011"]
+    assert script.get_heads() == [CURRENT_HEAD]
 
     assert script.get_bases() == ["0001"]
 
@@ -2639,6 +2649,57 @@ def test_phase16_full_head_table_contract(
 
     finally:
         engine.dispose()
+
+
+def test_phase17_document_registry(migration_config, isolated_migration_database):
+    """Check upgrade, version lineage constraints, and isolated downgrade."""
+    assert_revision(migration_config, "0012", "0011")
+    command.upgrade(migration_config, "0011")
+    engine = create_engine(isolated_migration_database)
+    try:
+        before = set(inspect(engine).get_table_names())
+        command.upgrade(migration_config, "0012")
+        inspector = inspect(engine)
+        assert set(inspector.get_table_names()) == before | DOCUMENT_TABLES
+        uniques = {
+            tuple(item["column_names"])
+            for item in inspector.get_unique_constraints("document_versions")
+        }
+        assert ("document_id", "version") in uniques
+        assert ("document_id", "id") in uniques
+        assert ("document_id", "supersedes_id") in uniques
+        assert any(
+            item["constrained_columns"] == ["document_id", "supersedes_id"]
+            and item["referred_table"] == "document_versions"
+            for item in inspector.get_foreign_keys("document_versions")
+        )
+        assert_database_revision(engine, "0012")
+        command.downgrade(migration_config, "0011")
+        assert set(inspect(engine).get_table_names()) == before
+        assert_database_revision(engine, "0011")
+        command.upgrade(migration_config, "0012")
+        assert set(inspect(engine).get_table_names()) == before | DOCUMENT_TABLES
+    finally:
+        engine.dispose()
+
+
+def test_phase17_postgresql_sql_compiles_offline(migration_config, monkeypatch):
+    sql = compile_postgresql_sql(migration_config, monkeypatch, "0011:0012")
+    assert_sql_contains(
+        sql,
+        {
+            "CREATE TABLE documents",
+            "CREATE TABLE document_versions",
+            "CREATE FUNCTION protect_document_version()",
+            "CREATE TRIGGER trg_protect_document_version",
+            "Document metadata versions are immutable",
+            "Document versions cannot be deleted",
+            "Invalid document version lineage",
+        },
+    )
+    normalized_sql = " ".join(sql.split())
+    for table in DOCUMENT_TABLES:
+        assert f"ALTER TABLE {table} ENABLE ROW LEVEL SECURITY" in normalized_sql
 
 
 # ============================================

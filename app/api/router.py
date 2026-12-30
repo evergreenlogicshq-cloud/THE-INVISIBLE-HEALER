@@ -1,6 +1,6 @@
 """The Invisible Healer - Central API Router.
 
-Phases 01-16:
+Phases 01-17:
     - Health endpoints
     - Admin authentication
     - Protected Admin dashboard
@@ -9,6 +9,7 @@ Phases 01-16:
     - Clinical and catalog entities
     - Medical relationships
     - Product ingredient formulations
+    - Document metadata registry
 """
 
 from fastapi import APIRouter
@@ -16,6 +17,7 @@ from fastapi import APIRouter
 from app.api.admin.audit import router as admin_audit_router
 from app.api.admin.auth import router as admin_auth_router
 from app.api.admin.dashboard import router as admin_dashboard_router
+from app.api.admin.documents import router as admin_documents_router
 from app.api.admin.medical_concepts.catalog_entities import (
     router as admin_catalog_router,
 )
@@ -46,3 +48,5 @@ api_router.include_router(admin_clinical_router)
 api_router.include_router(admin_formulations_router)
 api_router.include_router(admin_catalog_router)
 api_router.include_router(admin_relationships_router)
+# Phase 17
+api_router.include_router(admin_documents_router)

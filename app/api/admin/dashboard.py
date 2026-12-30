@@ -67,11 +67,11 @@ DASHBOARD_MODULES = (
     {
         "title": "Clinical Documents",
         "description": (
-            "Manage versioned evidence documents and their review lifecycle."
+            "Register source metadata and browse immutable document versions."
         ),
         "icon": "document",
         "phase": "Phase 17",
-        "status": "planned",
+        "status": "active",
     },
     {
         "title": "Clinical Protocols",

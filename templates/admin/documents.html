@@ -1,0 +1,212 @@
+{% extends "admin/base.html" %}
+
+{% block content %}
+
+<section class="page-heading">
+
+    <h1>Clinical Documents</h1>
+
+    <p class="page-description">
+        Register source metadata and preserve document
+        version history. Upload and clinical approval
+        are not available yet.
+    </p>
+
+</section>
+
+<div
+    id="document-manager"
+    data-csrf-token="{{ csrf_token | e }}"
+>
+
+    <noscript>JavaScript is required to manage document metadata.</noscript>
+
+    <p
+        id="document-feedback"
+        role="status"
+        aria-live="polite"
+    ></p>
+
+    <!-- DOCUMENT LIST -->
+
+    <section class="form-card">
+
+        <h2>Registered documents</h2>
+
+        <form id="document-search" class="form-group">
+
+            <label for="document-query">
+                Search by title
+            </label>
+
+            <input
+                id="document-query"
+                class="form-control"
+                maxlength="300"
+            >
+
+            <button
+                class="btn btn-secondary"
+                type="submit"
+            >
+                Search
+            </button>
+
+        </form>
+
+        <button
+            id="document-new"
+            class="btn btn-primary"
+            type="button"
+        >
+            New document
+        </button>
+
+        <ul id="document-list"></ul>
+
+        <button
+            id="document-prev"
+            type="button"
+            class="btn btn-secondary"
+        >
+            Previous
+        </button>
+
+        <button
+            id="document-next"
+            type="button"
+            class="btn btn-secondary"
+        >
+            Next
+        </button>
+
+    </section>
+
+    <!-- DOCUMENT METADATA FORM -->
+
+    <section class="form-card">
+
+        <h2 id="document-form-title">
+            New document
+        </h2>
+
+        <form id="document-form" method="post">
+
+            {% for field, label, length in [
+                ("title", "Title", 300),
+                ("author", "Author", 300),
+                ("publisher", "Publisher", 300),
+                ("edition", "Edition", 100),
+                ("jurisdiction", "Jurisdiction", 200)
+            ] %}
+
+                <div class="form-group">
+
+                    <label
+                        class="form-label"
+                        for="doc-{{ field }}"
+                    >
+                        {{ label }}
+                    </label>
+
+                    <input
+                        id="doc-{{ field }}"
+                        name="{{ field }}"
+                        class="form-control"
+                        maxlength="{{ length }}"
+                        {% if field == "title" %}required{% endif %}
+                    >
+
+                </div>
+
+            {% endfor %}
+
+            {% for field, label in [
+                ("effective_date", "Effective date"),
+                ("review_date", "Review date")
+            ] %}
+
+                <div class="form-group">
+
+                    <label
+                        class="form-label"
+                        for="doc-{{ field }}"
+                    >
+                        {{ label }}
+                    </label>
+
+                    <input
+                        type="date"
+                        id="doc-{{ field }}"
+                        name="{{ field }}"
+                        class="form-control"
+                    >
+
+                </div>
+
+            {% endfor %}
+
+            <div class="form-group">
+
+                <label
+                    class="form-label"
+                    for="doc-source_reference"
+                >
+                    Source reference
+                </label>
+
+                <textarea
+                    id="doc-source_reference"
+                    name="source_reference"
+                    class="form-control"
+                    maxlength="4000"
+                    rows="3"
+                ></textarea>
+
+            </div>
+
+            <button
+                id="document-save"
+                class="btn btn-primary"
+                type="submit"
+                disabled
+            >
+                Save document
+            </button>
+
+            <button
+                id="document-archive"
+                class="btn btn-secondary"
+                type="button"
+                hidden
+            >
+                Archive document
+            </button>
+
+        </form>
+
+    </section>
+
+    <!-- VERSION HISTORY -->
+
+    <section class="form-card">
+
+        <h2>Version history</h2>
+
+        <div id="document-history"></div>
+
+    </section>
+
+</div>
+
+{% endblock %}
+
+
+{% block extra_js %}
+
+<script
+    src="{{ url_for('static', path='/js/documents.js') }}"
+    defer
+></script>
+
+{% endblock %}

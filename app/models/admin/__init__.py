@@ -6,6 +6,7 @@ from app.models.admin.admin_user import (
     AdminUser,
 )
 from app.models.admin.audit import AuditEvent
+from app.models.admin.documents import Document, DocumentVersion
 from app.models.admin.medical_concepts.catalog_entities import (
     Ingredient,
     Product,
@@ -37,6 +38,8 @@ __all__ = [
     "AdminUser",
     "AuditEvent",
     "ConceptAlias",
+    "Document",
+    "DocumentVersion",
     "FormulationVersion",
     "HealthIssue",
     "HealthIssueProduct",
